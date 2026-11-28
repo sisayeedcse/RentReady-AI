@@ -11,6 +11,7 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
   "video/webm",
   "audio/ogg",
   "audio/mp4",
+  "video/mp4",
   "audio/m4a",
   "audio/x-m4a",
   "audio/mpeg",

@@ -26,7 +26,10 @@ import {
   buildRentReminderSms,
   dispatchApplinkSmsViaRelay
 } from "../modules/notifications/applink.js";
-import { GeminiAudioAsrProvider } from "../modules/voice/asr.js";
+import {
+  buildTranscriptionPrompt,
+  GeminiAudioAsrProvider
+} from "../modules/voice/asr.js";
 import {
   DEFAULT_GEMINI_MODEL,
   extractVoiceIntent,
@@ -105,6 +108,16 @@ export function createVoiceRoutes(
       return c.json({ error: audioValidation.error }, 400);
     }
 
+    // Fetch caller's own unit codes & tenant names via RLS as ASR vocabulary hints (prevents 4A -> 4K)
+    const [unitsHintRes, tenantsHintRes] = await Promise.all([
+      c.var.supabase.from("units").select("unit_code").limit(40),
+      c.var.supabase.from("tenants").select("full_name").limit(40)
+    ]);
+    const promptHint = buildTranscriptionPrompt({
+      unitCodes: (unitsHintRes.data ?? []).map((u) => String(u.unit_code ?? "")),
+      tenantNames: (tenantsHintRes.data ?? []).map((t) => String(t.full_name ?? ""))
+    });
+
     const provider = new GeminiAudioAsrProvider(
       geminiKey,
       c.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL
@@ -115,7 +128,8 @@ export function createVoiceRoutes(
         audio: audioBuffer,
         filename: "voice.audio",
         mimeType: audioValidation.normalizedMimeType,
-        languageHint: "bn"
+        languageHint: "bn",
+        promptHint
       });
     } catch (err) {
       logSecurityEvent("warn", "asr_transcription_failed", {
@@ -312,7 +326,49 @@ export function createVoiceRoutes(
       const resolved = resolveTenancyEntity(tenancies, payload);
       if (resolved.status !== "resolved") {
         actionStatus = "needs_clarification";
-        resolvedEntities = { resolution: resolved };
+        if (resolved.status === "ambiguous" && resolved.candidates.length > 0 && payload.intent === "record_rent_payment") {
+          const candIds = resolved.candidates.map((cand) => cand.tenancy_id);
+          const { data: candObls } = await supabase
+            .from("v_obligation_balances")
+            .select("tenancy_id, outstanding_paisa")
+            .in("tenancy_id", candIds)
+            .eq("obligation_status", "open")
+            .gt("outstanding_paisa", 0);
+
+          const outstandingByTenancy = new Map<string, number>();
+          for (const row of candObls ?? []) {
+            const tid = String(row.tenancy_id);
+            outstandingByTenancy.set(tid, (outstandingByTenancy.get(tid) ?? 0) + Number(row.outstanding_paisa ?? 0));
+          }
+
+          resolvedEntities = {
+            resolution: {
+              ...resolved,
+              candidates: resolved.candidates.map((cand) => {
+                const due = outstandingByTenancy.get(cand.tenancy_id) ?? 0;
+                const eff =
+                  payload.amount_bdt !== undefined
+                    ? bdtToPaisa(payload.amount_bdt)
+                    : due > 0
+                      ? due
+                      : cand.monthly_rent_paisa;
+                return {
+                  ...cand,
+                  total_outstanding_paisa: due,
+                  effective_amount_paisa: eff,
+                  amount_source:
+                    payload.amount_bdt !== undefined
+                      ? "explicit"
+                      : due > 0
+                        ? "full_outstanding"
+                        : "monthly_rent"
+                };
+              })
+            }
+          };
+        } else {
+          resolvedEntities = { resolution: resolved };
+        }
       } else {
         const { data: openObls } = await supabase
           .from("v_obligation_balances")
@@ -338,9 +394,29 @@ export function createVoiceRoutes(
               })
             : null;
 
+        const effectiveAmountPaisa =
+          payload.intent === "record_rent_payment"
+            ? payload.amount_bdt !== undefined
+              ? bdtToPaisa(payload.amount_bdt)
+              : totalOutstanding > 0
+                ? totalOutstanding
+                : resolved.match.monthly_rent_paisa
+            : null;
+
+        const amountSource =
+          payload.intent === "record_rent_payment"
+            ? payload.amount_bdt !== undefined
+              ? "explicit"
+              : totalOutstanding > 0
+                ? "full_outstanding"
+                : "monthly_rent"
+            : null;
+
         resolvedEntities = {
           tenancy: resolved.match,
           total_outstanding_paisa: totalOutstanding,
+          effective_amount_paisa: effectiveAmountPaisa,
+          amount_source: amountSource,
           is_banglalink: isBanglalinkPrefix(resolved.match.tenant_phone),
           sms_preview: smsPreview
         };
@@ -509,9 +585,33 @@ export function createVoiceRoutes(
     }
 
     if (payload.intent === "record_rent_payment" && targetTenancy) {
+      let amountPaisa: number;
+      if (payload.amount_bdt !== undefined) {
+        amountPaisa = bdtToPaisa(payload.amount_bdt);
+      } else {
+        // Deterministically compute full outstanding balance from PostgreSQL (NEVER from LLM)
+        const { data: liveObls } = await supabase
+          .from("v_obligation_balances")
+          .select("outstanding_paisa")
+          .eq("tenancy_id", targetTenancy.tenancy_id)
+          .eq("obligation_status", "open")
+          .gt("outstanding_paisa", 0);
+
+        const liveOutstanding = (liveObls ?? []).reduce(
+          (sum, row) => sum + Number(row.outstanding_paisa ?? 0),
+          0
+        );
+        amountPaisa = liveOutstanding > 0 ? liveOutstanding : Number(targetTenancy.monthly_rent_paisa ?? 0);
+      }
+
+      if (!Number.isInteger(amountPaisa) || amountPaisa <= 0) {
+        await supabase.from("voice_actions").update({ status: "failed" }).eq("id", actionRow.id);
+        return c.json({ error: "Could not determine a valid rent amount for this tenancy." }, 400);
+      }
+
       const { data: rpcRes, error: rpcErr } = await supabase.rpc("record_payment_atomic", {
         p_tenancy_id: targetTenancy.tenancy_id,
-        p_amount_paisa: bdtToPaisa(payload.amount_bdt),
+        p_amount_paisa: amountPaisa,
         p_payment_method: payload.payment_method,
         p_idempotency_key: body.data.idempotency_key,
         p_reference_no: payload.reference_no ?? null,

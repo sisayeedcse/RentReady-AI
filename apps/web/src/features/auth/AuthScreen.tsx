@@ -115,7 +115,7 @@ export function AuthScreen({
       }
 
       if (mode === "signup") {
-        const { error: err } = await supabase.auth.signUp({
+        const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
@@ -124,11 +124,31 @@ export function AuthScreen({
           }
         });
         if (err) throw err;
-        setNotice(
-          locale === "bn"
-            ? "অ্যাকাউন্ট তৈরি হয়েছে! ইমেইল যাচাই প্রয়োজন হলে ইনবক্স দেখুন, অথবা সরাসরি লগইন করুন।"
-            : "Account created! Check your inbox if email verification is required, or sign in."
-        );
+
+        // When Supabase "Confirm email" is enabled and the email is already registered,
+        // signUp returns a user with an empty identities array instead of an error.
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError(
+            locale === "bn"
+              ? "এই ইমেইল দিয়ে ইতিমধ্যেই একটি অ্যাকাউন্ট তৈরি করা আছে। অনুগ্রহ করে সাইন ইন করুন অথবা পাসওয়ার্ড রিসেট করুন।"
+              : "An account with this email already exists. Please sign in or use Forgot Password."
+          );
+          return;
+        }
+
+        if (data.session) {
+          setNotice(
+            locale === "bn"
+              ? "অ্যাকাউন্ট তৈরি হয়েছে! আপনাকে ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে..."
+              : "Account created! Signing you into your dashboard..."
+          );
+        } else {
+          setNotice(
+            locale === "bn"
+              ? "অ্যাকাউন্ট তৈরি হয়েছে! অনুগ্রহ করে আপনার ইমেইল ইনবক্স (বা স্প্যাম ফোল্ডার) থেকে ভেরিফিকেশন লিংক নিশ্চিত করে লগইন করুন।"
+              : "Account created! Please check your email inbox (or spam folder) to verify your account, then sign in."
+          );
+        }
         setPassword("");
       } else {
         const { error: err } = await supabase.auth.signInWithPassword({

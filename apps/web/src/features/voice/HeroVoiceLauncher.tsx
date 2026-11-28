@@ -21,6 +21,29 @@ const QUICK_CHIPS = {
   ]
 } as const;
 
+function getPreferredAudioMimeType(): string {
+  if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") {
+    return "";
+  }
+  const candidates = [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+    "audio/ogg"
+  ];
+  return candidates.find((mime) => MediaRecorder.isTypeSupported(mime)) ?? "";
+}
+
+function getAudioFilenameForMime(mimeType: string): string {
+  const lower = mimeType.toLowerCase();
+  if (lower.includes("mp4") || lower.includes("m4a")) return "voice.mp4";
+  if (lower.includes("ogg")) return "voice.ogg";
+  if (lower.includes("wav")) return "voice.wav";
+  if (lower.includes("mpeg") || lower.includes("mp3")) return "voice.mp3";
+  return "voice.webm";
+}
+
 export function HeroVoiceLauncher({
   accessToken,
   locale,
@@ -51,8 +74,23 @@ export function HeroVoiceLauncher({
   const [error, setError] = useState<string | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const lastExternalSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    return () => {
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        try {
+          recorderRef.current.stop();
+        } catch {
+          // ignore cleanup error
+        }
+      }
+      streamRef.current?.getTracks().forEach((tr) => tr.stop());
+    };
+  }, []);
 
   const runInterpret = useCallback(
     async (textToAnalyze: string, sid?: string) => {
@@ -109,41 +147,78 @@ export function HeroVoiceLauncher({
 
   async function toggleMic() {
     if (recording) {
-      recorderRef.current?.stop();
+      if (recorderRef.current && recorderRef.current.state !== "inactive") {
+        recorderRef.current.stop();
+      }
       setRecording(false);
       return;
     }
     setError(null);
     setBanner(null);
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setError(toFriendlyError(new Error("voice_unsupported"), locale));
+      inputRef.current?.focus();
+      return;
+    }
+
+    let stream: MediaStream | null = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+
+      const preferredMime = getPreferredAudioMimeType();
+      const recorder = preferredMime
+        ? new MediaRecorder(stream, { mimeType: preferredMime })
+        : new MediaRecorder(stream);
       chunksRef.current = [];
 
       recorder.ondataavailable = (ev) => {
-        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+        if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+
+      recorder.onerror = () => {
+        stream?.getTracks().forEach((tr) => tr.stop());
+        streamRef.current = null;
+        setRecording(false);
+        setError(toFriendlyError(new Error("NotReadableError"), locale));
       };
 
       recorder.onstop = async () => {
-        stream.getTracks().forEach((tr) => tr.stop());
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || "audio/webm" });
-        await transcribeAndShow(blob);
+        stream?.getTracks().forEach((tr) => tr.stop());
+        streamRef.current = null;
+        const resolvedMime = recorder.mimeType || preferredMime || "audio/webm";
+        const blob = new Blob(chunksRef.current, { type: resolvedMime });
+        if (blob.size < 100) {
+          setError(toFriendlyError(new Error("voice_too_short"), locale));
+          return;
+        }
+        await transcribeAndShow(blob, resolvedMime);
       };
 
       recorderRef.current = recorder;
-      recorder.start();
+      // 250ms timeslice guarantees chunks flush reliably across Chrome, Edge, Firefox, and Safari
+      recorder.start(250);
       setRecording(true);
     } catch (err) {
+      stream?.getTracks().forEach((tr) => tr.stop());
+      streamRef.current = null;
+      setRecording(false);
       setError(toFriendlyError(err, locale));
+      inputRef.current?.focus();
     }
   }
 
-  async function transcribeAndShow(blob: Blob) {
+  async function transcribeAndShow(blob: Blob, mimeType: string) {
     setTranscribing(true);
     setError(null);
     try {
       const form = new FormData();
-      form.append("audio", blob, "voice.webm");
+      form.append("audio", blob, getAudioFilenameForMime(mimeType));
       const res = await apiFetch<{ session_id: string; transcript: string }>(
         "/api/voice/transcribe",
         accessToken,
@@ -306,6 +381,7 @@ export function HeroVoiceLauncher({
             className="flex w-full gap-2 rounded-xl border border-white/15 bg-white p-1.5 text-[var(--ink-primary)] shadow-md"
           >
             <input
+              ref={inputRef}
               type="text"
               aria-label={
                 locale === "bn" ? "ভয়েস বা টেক্সট কমান্ড লিখুন" : "Enter voice or text command"
@@ -454,6 +530,7 @@ export function HeroVoiceLauncher({
 
           <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-rail)] p-1 transition-colors focus-within:border-[#046c4e] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#046c4e]/15">
             <input
+              ref={inputRef}
               type="text"
               aria-label={
                 locale === "bn" ? "ভয়েস বা টেক্সট কমান্ড লিখুন" : "Enter voice or text command"

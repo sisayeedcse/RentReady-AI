@@ -14,7 +14,8 @@ import {
   CreateExpenseRequestSchema,
   GenerateObligationsSchema,
   MAX_SAFE_AMOUNT_PAISA,
-  RecordPaymentRequestSchema
+  RecordPaymentRequestSchema,
+  UpdateProfileSchema
 } from "../schemas/domain.js";
 
 describe("money helpers (exact integer paisa)", () => {
@@ -87,6 +88,27 @@ describe("AI Voice Action Contracts", () => {
       amount_bdt: 8000
     });
     expect(result.success).toBe(false);
+  });
+
+  it("accepts record_rent_payment with use_full_due when amount_bdt is omitted, and rejects missing both", () => {
+    const fullDue = VoiceActionPayloadSchema.safeParse({
+      intent: "record_rent_payment",
+      use_full_due: true,
+      unit_code_query: "1A",
+      payment_method: "cash"
+    });
+    expect(fullDue.success).toBe(true);
+
+    const missingBoth = VoiceActionPayloadSchema.safeParse({
+      intent: "record_rent_payment",
+      unit_code_query: "1A"
+    });
+    expect(missingBoth.success).toBe(false);
+  });
+
+  it("validates UpdateProfileSchema cleanly", () => {
+    expect(UpdateProfileSchema.safeParse({ full_name: "Md. Kamal Hossain", phone: "01924112064" }).success).toBe(true);
+    expect(UpdateProfileSchema.safeParse({ full_name: "A" }).success).toBe(false);
   });
 
   it("marks read-only queries as not requiring confirmation", () => {

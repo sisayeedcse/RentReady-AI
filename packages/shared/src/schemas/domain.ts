@@ -95,6 +95,12 @@ export const CreateMaintenanceSchema = z.object({
   priority: MaintenancePrioritySchema.default("medium")
 });
 
+export const UpdateProfileSchema = z.object({
+  full_name: z.string().trim().min(2, "Full name must be at least 2 characters").max(120),
+  phone: z.string().trim().max(20).optional().or(z.literal("")),
+  preferred_lang: z.enum(["bn", "en"]).optional()
+});
+
 export const SendSmsRequestSchema = z.object({
   tenant_id: UuidSchema,
   template_type: z.enum(["rent_reminder", "payment_receipt"]),

@@ -31,7 +31,40 @@ export interface SpeechToTextProvider {
 const TRANSCRIPTION_PROMPT =
   "Transcribe this spoken Bangladeshi rental property command verbatim. " +
   "Preserve natural Bangla (বাংলা) and Banglish words (such as Flat, Unit, bKash, Nagad, taka, baki, rent, reminder). " +
+  "Pay close attention to unit codes (like 1A, 2B, 3B, 4A) and spoken BDT amounts. " +
   "Return ONLY the raw transcript text with no markdown, no labels, and no commentary.";
+
+function sanitizeVocabItem(value: string): string {
+  return value.replace(/[\r\n\t`"'<>]/g, " ").replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+/**
+ * Builds a bounded domain-aware transcription prompt using ONLY the authenticated landlord's
+ * own unit codes and tenant names (improves ASR accuracy on phonetically close codes like 4A vs 4K).
+ */
+export function buildTranscriptionPrompt(vocabulary?: {
+  unitCodes?: string[];
+  tenantNames?: string[];
+}): string {
+  if (!vocabulary) return TRANSCRIPTION_PROMPT;
+  const units = Array.from(
+    new Set((vocabulary.unitCodes ?? []).map(sanitizeVocabItem).filter(Boolean))
+  ).slice(0, 40);
+  const tenants = Array.from(
+    new Set((vocabulary.tenantNames ?? []).map(sanitizeVocabItem).filter(Boolean))
+  ).slice(0, 40);
+
+  const hints: string[] = [];
+  if (units.length > 0) {
+    hints.push(`Known unit/flat codes in this property: ${units.join(", ")}.`);
+  }
+  if (tenants.length > 0) {
+    hints.push(`Known tenant names: ${tenants.join(", ")}.`);
+  }
+  if (hints.length === 0) return TRANSCRIPTION_PROMPT;
+
+  return `${TRANSCRIPTION_PROMPT}\nContext vocabulary (prefer these exact spellings if phonetically matched): ${hints.join(" ")}`;
+}
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -46,6 +79,8 @@ function arrayBufferToBase64(buffer: ArrayBuffer): string {
 
 function normalizeAudioMimeType(raw: string): string {
   const base = (raw || "audio/webm").split(";")[0]?.trim().toLowerCase() ?? "audio/webm";
+  if (base === "video/mp4") return "audio/mp4";
+  if (base === "video/webm") return "audio/webm";
   if (["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac", "audio/flac"].includes(base)) {
     return base;
   }
@@ -119,7 +154,7 @@ export class GeminiAudioAsrProvider implements SpeechToTextProvider {
           if ([400, 404, 429, 500, 502, 503, 504].includes(res.status)) {
             continue;
           }
-          throw new Error(lastError);
+          break;
         }
 
         const data = (await res.json()) as {
@@ -145,9 +180,10 @@ export class GeminiAudioAsrProvider implements SpeechToTextProvider {
         if (err instanceof Error && err.message === "ASR returned an empty transcript") {
           throw err;
         }
-        lastError = err instanceof Error && err.name === "AbortError"
-          ? "ASR provider timed out"
-          : "Audio transcription service unavailable";
+        lastError =
+          err instanceof Error && err.name === "AbortError"
+            ? `ASR provider timed out (${model})`
+            : `Audio transcription service unavailable (${model})`;
       } finally {
         clearTimeout(timeout);
       }

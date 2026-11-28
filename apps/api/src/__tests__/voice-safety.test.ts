@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createApiApp } from "../app.js";
 import { signRelayPayloadWebCrypto } from "../lib/hmac.js";
 import { buildPaymentReceiptSms, buildRentReminderSms } from "../modules/notifications/applink.js";
+import { buildTranscriptionPrompt } from "../modules/voice/asr.js";
 import { extractVoiceIntent } from "../modules/voice/extractor.js";
 import {
   resolvePropertyEntity,
@@ -72,6 +73,26 @@ describe("Deterministic Entity Resolution (AI Safety Gate)", () => {
       unit_code_query: "9Z"
     });
     expect(res.status).toBe("not_found");
+  });
+
+  it("returns close_match ambiguous (NEVER auto-resolved) when ASR mishears '4A' as '4K'", () => {
+    const res = resolveTenancyEntity(SAMPLE_TENANCIES, {
+      unit_code_query: "Flat 4K"
+    });
+    expect(res.status).toBe("ambiguous");
+    if (res.status === "ambiguous") {
+      expect(res.reason).toBe("close_match");
+      expect(res.candidates.map((c) => c.unit_code)).toEqual(["4A"]);
+    }
+  });
+
+  it("builds bounded domain-aware ASR prompt with landlord unit codes and tenant names", () => {
+    const prompt = buildTranscriptionPrompt({
+      unitCodes: ["4A", "1A", "3B"],
+      tenantNames: ["Rahim Uddin"]
+    });
+    expect(prompt).toContain("4A, 1A, 3B");
+    expect(prompt).toContain("Rahim Uddin");
   });
 
   it("auto-selects single property or returns ambiguous for multiple properties", () => {
@@ -192,17 +213,52 @@ describe("Google Gemini Structured Intent Extractor", () => {
     });
 
     expect(payload.intent).toBe("get_monthly_collection");
-    expect(modelUsed).toBe("gemini:gemini-2.5-flash");
+    expect(modelUsed).toBe("gemini:gemini-3.1-flash-lite");
     expect(mockFetch).toHaveBeenCalledTimes(2);
     const [, secondInit] = (mockFetch as unknown as ReturnType<typeof vi.fn>).mock.calls[1] as [
       string,
       RequestInit
     ];
     const secondBody = JSON.parse(String(secondInit.body)) as {
-      generationConfig?: { thinkingConfig?: { thinkingBudget?: number }; maxOutputTokens?: number };
+      generationConfig?: { maxOutputTokens?: number; responseMimeType?: string };
     };
-    expect(secondBody.generationConfig?.thinkingConfig?.thinkingBudget).toBe(0);
+    expect(secondBody.generationConfig?.responseMimeType).toBe("application/json");
     expect(secondBody.generationConfig?.maxOutputTokens).toBeGreaterThanOrEqual(1024);
+  });
+
+  it("uses safe deterministic fallback for structured unit rent commands when all remote models return 503", async () => {
+    const mockFetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ error: { code: 503, message: "High demand" } }), {
+          status: 503
+        })
+    ) as unknown as typeof fetch;
+
+    const withAmount = await extractVoiceIntent({
+      transcript: "Flat 4A 4000 paid rent",
+      apiKey: "test-gemini-key",
+      fetchImpl: mockFetch
+    });
+    expect(withAmount.modelUsed).toBe("deterministic:fallback");
+    expect(withAmount.payload).toMatchObject({
+      intent: "record_rent_payment",
+      unit_code_query: "4A",
+      amount_bdt: 4000,
+      payment_method: "cash"
+    });
+
+    const fullDue = await extractVoiceIntent({
+      transcript: "Unit 1 A Paid Rent",
+      apiKey: "test-gemini-key",
+      fetchImpl: mockFetch
+    });
+    expect(fullDue.modelUsed).toBe("deterministic:fallback");
+    expect(fullDue.payload).toMatchObject({
+      intent: "record_rent_payment",
+      unit_code_query: "1A",
+      use_full_due: true,
+      payment_method: "cash"
+    });
   });
 
   it("ignores model thought parts and extracts the clean JSON text part", async () => {
@@ -267,6 +323,8 @@ describe("Protected API Auth Enforcement", () => {
   it("rejects unauthenticated requests to domain & voice routes with 401", async () => {
     const app = createApiApp();
     const endpoints = [
+      ["GET", "/api/profile"],
+      ["PATCH", "/api/profile"],
       ["GET", "/api/dashboard"],
       ["GET", "/api/properties"],
       ["POST", "/api/payments"],

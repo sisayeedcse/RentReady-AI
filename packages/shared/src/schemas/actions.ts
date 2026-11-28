@@ -25,7 +25,8 @@ const PositiveBdtAmountSchema = z
 export const RecordRentPaymentActionSchema = z
   .object({
     intent: z.literal("record_rent_payment"),
-    amount_bdt: PositiveBdtAmountSchema,
+    amount_bdt: PositiveBdtAmountSchema.optional(),
+    use_full_due: z.boolean().optional(),
     tenant_name_query: z.string().trim().min(1).max(120).optional(),
     unit_code_query: z.string().trim().min(1).max(40).optional(),
     billing_month: BillingMonthSchema.optional(),
@@ -35,6 +36,9 @@ export const RecordRentPaymentActionSchema = z
   })
   .refine((v) => Boolean(v.tenant_name_query || v.unit_code_query), {
     message: "At least one of tenant_name_query or unit_code_query is required"
+  })
+  .refine((v) => v.amount_bdt !== undefined || v.use_full_due === true, {
+    message: "Either amount_bdt or use_full_due: true is required"
   });
 
 export const RecordExpenseActionSchema = z.object({

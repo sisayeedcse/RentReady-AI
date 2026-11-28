@@ -34,4 +34,20 @@ describe("Customer-friendly error translator", () => {
     expect(toFriendlyError(new Error("Cross-origin request forbidden"), "en")).toContain("origin security policy");
     expect(toFriendlyError(new Error("Could not analyze voice command right now."), "bn")).toContain("বিশ্লেষণ");
   });
+
+  it("handles Supabase signup errors accurately without mislabeling email limits as AI busy", () => {
+    expect(toFriendlyError(new Error("User already registered"), "en")).toContain("already exists");
+    expect(toFriendlyError(new Error("Error sending confirmation email"), "en")).toContain("rate-limited");
+    const emailRateLimitMsg = toFriendlyError(new Error("email rate limit exceeded"), "en");
+    expect(emailRateLimitMsg).toContain("Email verification");
+    expect(emailRateLimitMsg).not.toContain("AI assistant");
+    expect(toFriendlyError(new Error("For security purposes, you can only request this after 45 seconds"), "bn")).toContain("১ মিনিট");
+  });
+
+  it("handles browser microphone & MediaRecorder errors with clear Bangla/English guidance", () => {
+    expect(toFriendlyError(new Error("NotFoundError: Requested device not found"), "bn")).toContain("মাইক্রোফোন পাওয়া যায়নি");
+    expect(toFriendlyError(new Error("NotReadableError: Could not start audio source"), "en")).toContain("microphone is busy");
+    expect(toFriendlyError(new Error("voice_unsupported"), "bn")).toContain("HTTPS");
+    expect(toFriendlyError(new Error("voice_too_short"), "en")).toContain("too short");
+  });
 });

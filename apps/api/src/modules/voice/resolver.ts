@@ -22,15 +22,52 @@ export interface PropertyCandidate {
 
 export type ResolutionResult<T> =
   | { status: "resolved"; match: T }
-  | { status: "ambiguous"; candidates: T[] }
+  | { status: "ambiguous"; candidates: T[]; reason?: "multiple_matches" | "close_match" }
   | { status: "not_found"; candidates: [] };
 
+function toAsciiDigits(value: string): string {
+  const bnDigits = "০১২৩৪৫৬৭৮৯";
+  return value.replace(/[০-৯]/g, (d) => String(bnDigits.indexOf(d)));
+}
+
 function normalizeToken(value: string): string {
-  return value
+  return toAsciiDigits(value)
     .trim()
     .toLowerCase()
     .replace(/^(flat|unit|ফ্ল্যাট|ইউনিট)\s*/i, "")
     .replace(/[\s\-_]+/g, "");
+}
+
+function levenshteinDistance(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a.length === 0) return b.length;
+  if (b.length === 0) return a.length;
+
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(b.length + 1);
+
+  for (let i = 1; i <= a.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
+    }
+    for (let j = 0; j <= b.length; j++) prev[j] = curr[j]!;
+  }
+  return prev[b.length]!;
+}
+
+/**
+ * Finds deterministic close unit-code candidates (e.g. ASR heard "4K" when "4A" exists, edit distance 1).
+ * NEVER auto-resolved: callers MUST return status: "ambiguous" so the landlord explicitly confirms.
+ */
+function findCloseUnitMatches(candidates: TenancyCandidate[], unitQ: string): TenancyCandidate[] {
+  if (unitQ.length < 2) return [];
+  return candidates.filter((c) => {
+    const code = normalizeToken(c.unit_code);
+    if (!code || code === unitQ) return false;
+    return levenshteinDistance(code, unitQ) === 1;
+  });
 }
 
 function normalizeName(value: string): string {
@@ -59,6 +96,10 @@ export function resolveTenancyEntity(
     if (unitMatches.length > 0) {
       filtered = unitMatches;
     } else if (!nameQ) {
+      const closeMatches = findCloseUnitMatches(candidates, unitQ);
+      if (closeMatches.length > 0) {
+        return { status: "ambiguous", candidates: closeMatches, reason: "close_match" };
+      }
       return { status: "not_found", candidates: [] };
     }
   }
@@ -73,7 +114,13 @@ export function resolveTenancyEntity(
       return { status: "resolved", match: partialName[0]! };
     }
     if (partialName.length > 1) {
-      return { status: "ambiguous", candidates: partialName };
+      return { status: "ambiguous", candidates: partialName, reason: "multiple_matches" };
+    }
+    if (unitQ) {
+      const closeMatches = findCloseUnitMatches(candidates, unitQ);
+      if (closeMatches.length > 0) {
+        return { status: "ambiguous", candidates: closeMatches, reason: "close_match" };
+      }
     }
     return { status: "not_found", candidates: [] };
   }
@@ -82,7 +129,7 @@ export function resolveTenancyEntity(
     return { status: "resolved", match: filtered[0]! };
   }
   if (filtered.length > 1) {
-    return { status: "ambiguous", candidates: filtered };
+    return { status: "ambiguous", candidates: filtered, reason: "multiple_matches" };
   }
   return { status: "not_found", candidates: [] };
 }

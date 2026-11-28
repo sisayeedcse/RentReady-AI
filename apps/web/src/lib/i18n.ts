@@ -52,7 +52,8 @@ export const MESSAGES = {
     vacant: "খালি আছে",
     paid: "পরিশোধিত",
     partial: "আংশিক",
-    unpaid: "বকেয়া"
+    unpaid: "বকেয়া",
+    settings: "সেটিংস"
   },
   en: {
     brand: "RentReady",
@@ -105,7 +106,8 @@ export const MESSAGES = {
     vacant: "Vacant",
     paid: "Paid",
     partial: "Partial",
-    unpaid: "Due"
+    unpaid: "Due",
+    settings: "Settings"
   }
 } as const;
 

@@ -32,16 +32,22 @@ export interface VoiceActionResult {
     };
     property?: { property_id: string; name: string };
     total_outstanding_paisa?: number;
+    effective_amount_paisa?: number | null;
+    amount_source?: "explicit" | "full_outstanding" | "monthly_rent" | null;
     is_banglalink?: boolean;
     sms_preview?: string | null;
     resolution?: {
       status: string;
+      reason?: "multiple_matches" | "close_match";
       candidates?: Array<{
         tenancy_id?: string;
         property_id?: string;
         tenant_name?: string;
         unit_code?: string;
         name?: string;
+        total_outstanding_paisa?: number;
+        effective_amount_paisa?: number;
+        amount_source?: "explicit" | "full_outstanding" | "monthly_rent";
       }>;
     };
   };
@@ -143,18 +149,35 @@ export function VoiceConfirmationCard({
   const candidates = resolved.resolution?.candidates ?? [];
   const isNotFound = result.status === "needs_clarification" && candidates.length === 0;
   const isAmbiguous = result.status === "needs_clarification" && candidates.length > 0;
+  const isCloseMatch = resolved.resolution?.reason === "close_match";
+  const selectedCandidate = isAmbiguous
+    ? candidates.find((c) => c.tenancy_id && c.tenancy_id === selectedTenancyId)
+    : undefined;
 
   const amountBdt = typeof payload.amount_bdt === "number" ? payload.amount_bdt : null;
   const amountPaisa = (() => {
-    if (amountBdt === null) return null;
-    try {
-      return bdtToPaisa(amountBdt);
-    } catch {
-      return null;
+    if (amountBdt !== null) {
+      try {
+        return bdtToPaisa(amountBdt);
+      } catch {
+        return null;
+      }
     }
+    if (typeof resolved.effective_amount_paisa === "number") {
+      return resolved.effective_amount_paisa;
+    }
+    if (typeof selectedCandidate?.effective_amount_paisa === "number") {
+      return selectedCandidate.effective_amount_paisa;
+    }
+    return null;
   })();
+  const amountSource = resolved.amount_source ?? selectedCandidate?.amount_source ?? null;
   const currentDue =
-    typeof resolved.total_outstanding_paisa === "number" ? resolved.total_outstanding_paisa : null;
+    typeof resolved.total_outstanding_paisa === "number"
+      ? resolved.total_outstanding_paisa
+      : typeof selectedCandidate?.total_outstanding_paisa === "number"
+        ? selectedCandidate.total_outstanding_paisa
+        : null;
   const remainingAfter =
     currentDue !== null && amountPaisa !== null ? Math.max(0, currentDue - amountPaisa) : null;
 
@@ -210,7 +233,11 @@ export function VoiceConfirmationCard({
           <fieldset className="rounded-lg border border-amber-200 bg-amber-50/70 p-3.5">
             <legend className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
               <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-              {t(locale, "disambiguationTitle")}
+              {isCloseMatch
+                ? locale === "bn"
+                  ? "নিকটতম ফ্ল্যাট/ভাড়াটিয়া মিল পাওয়া গেছে — সঠিকটি নিশ্চিত করুন"
+                  : "Close unit match found — please confirm the right tenant"
+                : t(locale, "disambiguationTitle")}
             </legend>
             <div className="mt-2.5 space-y-1.5">
               {candidates.map((cand) => {
@@ -267,8 +294,18 @@ export function VoiceConfirmationCard({
                 )}
                 {amountPaisa !== null && (
                   <div className="flex items-center justify-between gap-2 py-2.5">
-                    <dt className="text-[var(--ink-muted)]">
-                      {locale === "bn" ? "জমার পরিমাণ" : "Payment Amount"}
+                    <dt className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+                      <span>{locale === "bn" ? "জমার পরিমাণ" : "Payment Amount"}</span>
+                      {amountSource === "full_outstanding" && (
+                        <Badge tone="emerald">
+                          {locale === "bn" ? "পূর্ণ বকেয়া" : "Full Due"}
+                        </Badge>
+                      )}
+                      {amountSource === "monthly_rent" && (
+                        <Badge tone="neutral">
+                          {locale === "bn" ? "মাসিক ভাড়া" : "Monthly Rent"}
+                        </Badge>
+                      )}
                     </dt>
                     <dd className="tabular-nums text-base font-extrabold text-[#046c4e]">
                       {formatBdt(amountPaisa, locale)}

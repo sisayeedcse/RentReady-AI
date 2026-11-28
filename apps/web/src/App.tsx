@@ -11,6 +11,7 @@ import {
   LogOut,
   Menu,
   Mic,
+  Settings,
   ShieldCheck,
   Users,
   Wallet,
@@ -27,6 +28,8 @@ import { AuthScreen } from "./features/auth/AuthScreen";
 import type { FinanceSubTab } from "./features/finance/FinanceView";
 import type { LegalDocType } from "./features/legal/LegalPages";
 import type { SmsDraft } from "./features/notifications/SmsModal";
+import type { ProfileData } from "./features/settings/ProfileSettingsModal";
+import { apiFetch } from "./lib/api";
 import { toFriendlyError } from "./lib/friendlyError";
 import { getCurrentDhakaMonthLabel, type Locale, t } from "./lib/i18n";
 import { supabase } from "./lib/supabase";
@@ -57,6 +60,11 @@ const LegalModal = lazy(() =>
 );
 const SmsModal = lazy(() =>
   import("./features/notifications/SmsModal").then((m) => ({ default: m.SmsModal }))
+);
+const ProfileSettingsModal = lazy(() =>
+  import("./features/settings/ProfileSettingsModal").then((m) => ({
+    default: m.ProfileSettingsModal
+  }))
 );
 
 export type TabId =
@@ -103,6 +111,9 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(getInitialLegalDoc);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [profileName, setProfileName] = useState<string | null>(null);
+  const [profilePhone, setProfilePhone] = useState<string>("");
   const [, startTransition] = useTransition();
 
   // Supabase PASSWORD_RECOVERY flow state
@@ -135,6 +146,30 @@ export function App() {
     });
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const token = session?.access_token;
+    if (!token) {
+      setProfileName(null);
+      setProfilePhone("");
+      return;
+    }
+    let cancelled = false;
+    apiFetch<{ data: ProfileData }>("/api/profile", token)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data?.full_name) {
+          setProfileName(res.data.full_name);
+        }
+        setProfilePhone(res.data?.phone_e164 ?? "");
+      })
+      .catch(() => {
+        // Fallback silently to session.user.user_metadata.full_name
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.access_token]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -254,7 +289,8 @@ export function App() {
     );
   }
 
-  const rawFullName = (session.user.user_metadata?.full_name as string | undefined) ?? "";
+  const rawFullName =
+    profileName ?? ((session.user.user_metadata?.full_name as string | undefined) ?? "");
   const cleanUserName = rawFullName.replace(/\s*\(demo.*?\)\s*/gi, "").trim();
   const userEmail = session.user.email ?? "";
   const userInitials = getInitials(cleanUserName, userEmail);
@@ -405,21 +441,37 @@ export function App() {
 
         {/* Sidebar Footer: Account + Legal + Sign Out */}
         <div className="border-t border-[var(--border-subtle)] p-3 space-y-2.5">
-          <div className="flex items-center gap-2.5 rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-2">
-            <div
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ecfdf5] text-xs font-bold text-[#046c4e]"
-              aria-hidden="true"
+          <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-2">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              title={locale === "bn" ? "মালিকের নাম ও সেটিংস" : "Owner Name & Settings"}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md text-left transition-colors hover:opacity-85"
             >
-              {userInitials}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
-                {cleanUserName || (locale === "bn" ? "বাড়িওয়ালা" : "Landlord")}
-              </p>
-              {userEmail && (
-                <p className="truncate text-[11px] text-[var(--ink-muted)]">{userEmail}</p>
-              )}
-            </div>
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#ecfdf5] text-xs font-bold text-[#046c4e]"
+                aria-hidden="true"
+              >
+                {userInitials}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                  {cleanUserName || (locale === "bn" ? "বাড়িওয়ালা" : "Landlord")}
+                </p>
+                {userEmail && (
+                  <p className="truncate text-[11px] text-[var(--ink-muted)]">{userEmail}</p>
+                )}
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              title={t(locale, "settings")}
+              aria-label={locale === "bn" ? "মালিকের নাম ও সেটিংস" : "Owner Name & Settings"}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[#046c4e]"
+            >
+              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
             <button
               type="button"
               onClick={() => void handleSignOut()}
@@ -500,6 +552,15 @@ export function App() {
                 {t(locale, "navVoice")}
               </Button>
             )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={locale === "bn" ? "অ্যাকাউন্ট ও মালিকের সেটিংস" : "Owner Profile & Settings"}
+            >
+              <Settings className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              <span className="hidden sm:inline">{t(locale, "settings")}</span>
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -698,6 +759,23 @@ export function App() {
               })}
             </div>
 
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSettingsOpen(true);
+              }}
+              className="mt-3 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl border border-[var(--border-default)] bg-[var(--bg-rail)] px-3.5 py-2.5 text-xs font-semibold text-[var(--ink-primary)] transition-colors hover:bg-[#ecfdf5] hover:text-[#046c4e]"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Settings className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+                {locale === "bn" ? "মালিকের নাম ও প্রোফাইল সেটিংস" : "Owner Name & Profile Settings"}
+              </span>
+              <span className="text-[11px] font-medium text-[var(--ink-muted)]">
+                {locale === "bn" ? "সম্পাদনা" : "Edit"}
+              </span>
+            </button>
+
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-3.5 text-xs">
               <div className="flex items-center gap-2.5 font-medium text-[var(--ink-muted)]">
                 <button
@@ -833,6 +911,29 @@ export function App() {
           </div>
         </form>
       </Modal>
+
+      {settingsOpen && (
+        <Suspense fallback={null}>
+          <ProfileSettingsModal
+            open={settingsOpen}
+            accessToken={token}
+            locale={locale}
+            email={userEmail}
+            initialName={cleanUserName}
+            initialPhone={profilePhone}
+            onClose={() => setSettingsOpen(false)}
+            onSaved={(updated) => {
+              setProfileName(updated.full_name);
+              setProfilePhone(updated.phone_e164 ?? "");
+              showToast(
+                locale === "bn"
+                  ? "মালিকের নাম ও প্রোফাইল আপডেট হয়েছে!"
+                  : "Owner name and profile updated!"
+              );
+            }}
+          />
+        </Suspense>
+      )}
 
       {smsDraft && (
         <Suspense fallback={null}>

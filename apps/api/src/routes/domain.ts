@@ -11,6 +11,7 @@ import {
   RecordPaymentRequestSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
+  UpdateProfileSchema,
   UuidSchema
 } from "@rentready/shared";
 import { Hono } from "hono";
@@ -44,6 +45,90 @@ export function createDomainRoutes(
     maxRequests: options.smsRateLimitMax ?? 20,
     windowMs: 15 * 60_000,
     keyBy: "user_or_ip"
+  });
+
+  // 0. Landlord Profile (RLS: id = auth.uid())
+  r.get("/profile", async (c) => {
+    const { data, error } = await c.var.supabase
+      .from("profiles")
+      .select("id, full_name, phone_e164, preferred_lang, created_at, updated_at")
+      .eq("id", c.var.userId)
+      .maybeSingle();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "get_profile", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    return c.json({
+      data: data ?? {
+        id: c.var.userId,
+        full_name: "",
+        phone_e164: null,
+        preferred_lang: "bn"
+      }
+    });
+  });
+
+  r.patch("/profile", async (c) => {
+    const parsed = UpdateProfileSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid profile payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    let phoneE164: string | null | undefined;
+    if (parsed.data.phone !== undefined) {
+      const trimmedPhone = parsed.data.phone.trim();
+      if (!trimmedPhone) {
+        phoneE164 = null;
+      } else {
+        try {
+          phoneE164 = normalizeBdPhone(trimmedPhone);
+        } catch {
+          return c.json(
+            { error: "Invalid Bangladesh mobile number (expected 01XXXXXXXXX or +8801XXXXXXXXX)" },
+            400
+          );
+        }
+      }
+    }
+
+    const updatePayload: Record<string, unknown> = {
+      full_name: parsed.data.full_name
+    };
+    if (phoneE164 !== undefined) {
+      updatePayload.phone_e164 = phoneE164;
+    }
+    if (parsed.data.preferred_lang !== undefined) {
+      updatePayload.preferred_lang = parsed.data.preferred_lang;
+    }
+
+    const { data, error } = await c.var.supabase
+      .from("profiles")
+      .update(updatePayload)
+      .eq("id", c.var.userId)
+      .select("id, full_name, phone_e164, preferred_lang, updated_at")
+      .single();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "update_profile", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "profile",
+      entity_id: c.var.userId,
+      action: "update_profile",
+      source: "ui",
+      after_data: {
+        full_name: data.full_name,
+        preferred_lang: data.preferred_lang
+      }
+    });
+
+    return c.json({ data });
   });
 
   // 1. Dashboard Summary (100% DB-computed)

@@ -8,6 +8,57 @@ export function toFriendlyError(err: unknown, locale: Locale): string {
   const raw = err instanceof Error ? err.message : String(err ?? "");
   const lower = raw.toLowerCase();
 
+  // Supabase Auth & Sign-Up errors (checked BEFORE generic AI rate-limit handler)
+  if (lower.includes("user already registered") || lower.includes("already been registered")) {
+    return locale === "bn"
+      ? "এই ইমেইল দিয়ে ইতিমধ্যেই একটি অ্যাকাউন্ট তৈরি করা আছে। অনুগ্রহ করে সাইন ইন করুন অথবা পাসওয়ার্ড রিসেট করুন।"
+      : "An account with this email already exists. Please sign in or reset your password.";
+  }
+
+  if (
+    lower.includes("over_email_send_rate_limit") ||
+    lower.includes("email rate limit") ||
+    lower.includes("error sending confirmation email") ||
+    lower.includes("confirmation email")
+  ) {
+    return locale === "bn"
+      ? "এই মুহূর্তে ইমেইল যাচাই সার্ভারে সাময়িক সীমা অতিক্রম করেছে। কিছুক্ষণ পর চেষ্টা করুন অথবা অ্যাডমিনকে ইমেইল কনফার্মেশন সেটিংস পরীক্ষা করতে বলুন।"
+      : "Email verification sending is temporarily rate-limited. Please try again shortly or check your email confirmation settings.";
+  }
+
+  if (lower.includes("for security purposes, you can only request this after")) {
+    return locale === "bn"
+      ? "নিরাপত্তার জন্য অনুগ্রহ করে ১ মিনিট অপেক্ষা করে আবার চেষ্টা করুন।"
+      : "For security, please wait a minute before trying again.";
+  }
+
+  if (lower.includes("signup is disabled") || lower.includes("signups not allowed")) {
+    return locale === "bn"
+      ? "এই মুহূর্তে নতুন অ্যাকাউন্ট নিবন্ধন বন্ধ আছে। অনুগ্রহ করে অ্যাডমিনের সাথে যোগাযোগ করুন।"
+      : "New account sign-ups are currently disabled. Please contact your administrator.";
+  }
+
+  if (
+    lower.includes("unable to validate email") ||
+    (lower.includes("email address") && lower.includes("invalid"))
+  ) {
+    return locale === "bn"
+      ? "ইমেইল ঠিকানাটি সঠিক নয়। অনুগ্রহ করে একটি বৈধ ইমেইল দিন।"
+      : "Please enter a valid email address.";
+  }
+
+  if (lower.includes("password should be") || lower.includes("weak_password") || lower.includes("password is too weak")) {
+    return locale === "bn"
+      ? "পাসওয়ার্ডটি খুব সহজ বা ছোট। কমপক্ষে ৮ অক্ষরের শক্তিশালী পাসওয়ার্ড ব্যবহার করুন।"
+      : "Password does not meet security requirements. Please use a stronger password with at least 8 characters.";
+  }
+
+  if (lower.includes("database error saving new user")) {
+    return locale === "bn"
+      ? "নতুন অ্যাকাউন্ট প্রোফাইল তৈরি করতে সমস্যা হয়েছে। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।"
+      : "Could not initialize your account profile right now. Please try again in a moment.";
+  }
+
   if (lower.includes("429") || lower.includes("rate-limit") || lower.includes("rate limit") || lower.includes("quota")) {
     return locale === "bn"
       ? "এই মুহূর্তে AI সার্ভারে একটু বেশি চাপ আছে। অনুগ্রহ করে ৫–১০ সেকেন্ড পরে আবার চেষ্টা করুন।"
@@ -50,10 +101,51 @@ export function toFriendlyError(err: unknown, locale: Locale): string {
       : "Banglalink AppLink authentication failed. Please verify your app credentials.";
   }
 
+  // Microphone & Browser Voice Recording errors
+  if (
+    lower.includes("notfounderror") ||
+    lower.includes("requested device not found") ||
+    lower.includes("no audio input") ||
+    lower.includes("devicesnotfounderror")
+  ) {
+    return locale === "bn"
+      ? "এই ডিভাইসে কোনো মাইক্রোফোন পাওয়া যায়নি। নিচে লিখে আপনার কমান্ড দিন।"
+      : "No microphone was detected on this device. You can type your command below instead.";
+  }
+
+  if (
+    lower.includes("notreadableerror") ||
+    lower.includes("could not start audio source") ||
+    lower.includes("trackstarterror")
+  ) {
+    return locale === "bn"
+      ? "মাইক্রোফোন অন্য কোনো অ্যাপে ব্যবহৃত হচ্ছে বা চালু করা যাচ্ছে না। নিচে লিখে কমান্ড দিন।"
+      : "Your microphone is busy or could not be started. Close other apps using it or type your command below.";
+  }
+
+  if (
+    lower.includes("voice_unsupported") ||
+    lower.includes("notsupportederror") ||
+    lower.includes("mediarecorder") ||
+    lower.includes("mediadevices") ||
+    lower.includes("getusermedia") ||
+    lower.includes("securityerror")
+  ) {
+    return locale === "bn"
+      ? "এই ব্রাউজার বা সংযোগে ভয়েস রেকর্ডিং সমর্থিত নয় (HTTPS প্রয়োজন)। অনুগ্রহ করে নিচে লিখে কমান্ড দিন।"
+      : "Voice recording is not supported in this browser or connection (requires HTTPS). Please type your command below instead.";
+  }
+
+  if (lower.includes("voice_too_short")) {
+    return locale === "bn"
+      ? "রেকর্ডিংটি খুব ছোট ছিল বা কোনো শব্দ শোনা যায়নি। বোতামে চাপ দিয়ে স্পষ্টভাবে বলুন।"
+      : "Recording was too short or silent. Tap the mic, speak clearly for at least a second, then tap stop.";
+  }
+
   if (lower.includes("microphone") || lower.includes("permission denied") || lower.includes("notallowederror")) {
     return locale === "bn"
-      ? "মাইক্রোফোনের অনুমতি পাওয়া যায়নি। নিচে লিখে আপনার আপডেট দিতে পারেন।"
-      : "Microphone permission was denied. You can type your update below instead.";
+      ? "মাইক্রোফোনের অনুমতি পাওয়া যায়নি। ব্রাউজার সেটিংস থেকে অনুমতি দিন অথবা নিচে লিখে কমান্ড দিন।"
+      : "Microphone permission was denied. Allow microphone access in your browser or type your command below.";
   }
 
   if (lower.includes("not configured") || lower.includes("missing")) {
