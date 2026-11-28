@@ -322,27 +322,27 @@
         <tbody>
           <tr>
             <td>1</td>
-            <td><strong>[Member 1 — Team Lead]</strong></td>
-            <td>System Architecture, DigitalOcean Static-IPv4 Relay &amp; AppLink Integration</td>
-            <td>[email@university.edu.bd]</td>
+            <td><strong>[FILL IN: Member 1 — Team Lead]</strong></td>
+            <td>System Architecture, AppLink Relay &amp; Cloudflare Edge Deployment</td>
+            <td>[FILL IN: email@university.edu.bd]</td>
           </tr>
           <tr>
             <td>2</td>
-            <td><strong>[Member 2]</strong></td>
-            <td>PostgreSQL Financial Ledger, Atomic RPCs &amp; 100% Supabase RLS</td>
-            <td>[email@university.edu.bd]</td>
+            <td><strong>[FILL IN: Member 2]</strong></td>
+            <td>PostgreSQL Financial Ledger, Composite FKs, Atomic RPCs &amp; 100% RLS</td>
+            <td>[FILL IN: email@university.edu.bd]</td>
           </tr>
           <tr>
             <td>3</td>
-            <td><strong>[Member 3]</strong></td>
-            <td>Mobile-First React 19 / TypeScript SPA, Bangla/English UX &amp; Voice Cards</td>
-            <td>[email@university.edu.bd]</td>
+            <td><strong>[FILL IN: Member 3]</strong></td>
+            <td>WCAG 2.2 AA React 19 / TypeScript SPA, Bangla/English UX &amp; Voice Cards</td>
+            <td>[FILL IN: email@university.edu.bd]</td>
           </tr>
           <tr>
             <td>4</td>
-            <td><strong>[Member 4]</strong></td>
+            <td><strong>[FILL IN: Member 4]</strong></td>
             <td>Google Gemini Bangla Voice AI Pipeline, Automated QA &amp; Business Strategy</td>
-            <td>[email@university.edu.bd]</td>
+            <td>[FILL IN: email@university.edu.bd]</td>
           </tr>
         </tbody>
       </table>
@@ -350,12 +350,12 @@
       <h3>Official Submission Links</h3>
       <div class="card-accent">
         <p style="margin-bottom: 4px">
-          <strong>GitHub Repository:</strong>
+          <strong>GitHub Repository (Public):</strong>
           <code>https://github.com/sisayeedcse/RentReady-AI</code>
         </p>
         <p style="margin-bottom: 4px">
           <strong>Live Deployed URL:</strong>
-          <code>[FILL IN: https://rentready-ai.&lt;subdomain&gt;.workers.dev]</code>
+          <code>https://rentready-ai.thenerds.workers.dev</code>
         </p>
         <p style="margin-bottom: 0">
           <strong>2-Minute English Demo Video:</strong>
@@ -411,40 +411,43 @@
         <li>
           <strong>Safe Bangla &amp; Banglish Voice-to-Confirmed-Ledger:</strong> A landlord taps
           the Hero Voice Launcher or raised bottom-bar mic and speaks naturally—<em>"ফ্ল্যাট 3B এর
-          রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em>. Our unified <strong>Google Gemini API</strong>
-          pipeline (<code>gemini-3.5-flash-lite</code> with automatic HTTP 429/5xx failover to
-          <code>gemini-2.5-flash</code> and <code>gemini-2.5-flash-lite</code>) transcribes audio
-          in-memory (zero audio stored) into an editable transcript, extracts strict Zod-validated
-          JSON, resolves the exact tenant/unit deterministically (never guessing on ambiguous
-          matches), and gates every write or SMS behind a human-readable Bangla/English
-          <strong>Confirmation Card</strong>.
+          রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em> or <em>"Unit 1A paid rent"</em>. Our unified
+          <strong>Google Gemini API</strong> pipeline (<code>gemini-3.5-flash-lite</code> with
+          pinned failover to <code>gemini-3.1-flash-lite</code>, <code>gemini-flash-lite-latest</code>,
+          and <code>gemini-3.8-flash</code>) validates audio magic bytes, transcribes in-memory
+          using landlord-scoped unit/tenant vocabulary hints (zero audio stored), extracts strict
+          Zod v4 JSON (resolving <code>use_full_due</code> directly from PostgreSQL—never guessing),
+          and gates every write or SMS behind a Bangla/English <strong>Confirmation Card</strong>.
         </li>
         <li>
           <strong>Deterministic, Immutable Financial Ledger:</strong> Every taka is stored in
           PostgreSQL <code>BIGINT *_paisa</code> columns (<code>1 BDT = 100 paisa</code>, zero
-          floating-point math). Balances are derived live inside <code>security_invoker</code> SQL
-          views from <code>rent_obligations</code> minus <code>SUM(payment_allocations)</code>.
-          Confirmed payments are append-only and never hard-deleted—corrections create atomic
-          negative reversal rows with full audit trails.
+          floating-point math) across 5 sequential SQL migrations with composite cross-tenant
+          foreign keys. Balances are derived live inside <code>security_invoker</code> SQL views
+          from <code>rent_obligations</code> minus <code>SUM(payment_allocations)</code>. Confirmed
+          payments are append-only and never hard-deleted—corrections create atomic reversal rows
+          with full audit trails.
         </li>
         <li>
-          <strong>Production-Grade Banglalink AppLink SMS:</strong> Confirmed payment receipts and
-          overdue reminders dispatch via <code>POST https://api.applink.com.bd/sms/send</code>
-          through our HMAC-SHA256 authenticated <strong>DigitalOcean Basic Static-IPv4 Relay
-          ($4/mo)</strong>, permanently solving Cloudflare Anycast's <code>E1303</code>
-          IP-whitelisting blocker while keeping total hackathon infrastructure at
-          <strong>$4/month (~500 BDT)</strong>.
+          <strong>Production-Grade Banglalink AppLink SMS (<code>APP_019181</code>):</strong>
+          Confirmed payment receipts and overdue reminders dispatch via
+          <code>POST https://api.applink.com.bd/sms/send</code> through our Dockerized Node 22 /
+          Hono relay authenticated by HMAC-SHA256 + single-use nonce + <code>&lt;=60s</code> replay
+          guard, kept warm automatically by a 10-minute Cloudflare Worker Cron trigger (with turnkey
+          <strong>$4/mo DigitalOcean Static-IPv4</strong> droplet portability for dedicated
+          single-IP whitelisting).
         </li>
       </ol>
 
       <h3>Production-Ready Engineering Beyond the Hackathon</h3>
       <p>
-        Engineered as a strictly typed TypeScript modular monolith with zero demo/hackathon copy in
-        the UI and verified by <strong>36/36 automated Vitest tests</strong> + GitHub Actions CI,
-        RentReady AI is ready to graduate straight into live production. During the December 6–16
-        Enhancement Sprint, Team The Nerds will add AppLink OTP verification, complete live AppLink
-        approval, and onboard 5–10 Dhaka landlords into a 60-day commercial pilot (৳350/mo Pro
-        tier, ~74% projected gross margin).
+        Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as a WCAG 2.2 AA
+        strictly typed TypeScript modular monolith with zero demo/hackathon copy and verified by
+        <strong>70/70 automated Vitest tests</strong> + GitHub Actions CI, RentReady AI is ready to
+        graduate straight into live production. During the December 6–16 Enhancement Sprint, Team
+        The Nerds will add AppLink OTP verification, finalize production operator approval, and
+        onboard 5–10 Dhaka landlords into a 60-day commercial pilot (৳350/mo Pro tier, ~74%
+        projected gross margin).
       </p>
 
       <div class="page-footer">
@@ -572,12 +575,12 @@
       </p>
 
       <h3>The 9-Step Human-in-the-Loop Bangla Voice Pipeline</h3>
-      <div class="flow-box">1. Mic Capture (Browser MediaRecorder, 30s timer, 5 MB cap) OR Direct Bangla/Banglish Text
-2. In-Memory Bangla ASR (Google Gemini Native Multimodal Audio — zero audio files stored)
+      <div class="flow-box">1. Mic Capture (MediaRecorder, 30s cap, 5 MB limit + magic-byte check) OR Bangla/Banglish Text
+2. In-Memory Bangla ASR (Gemini Multimodal Audio + landlord-scoped unit/tenant vocab hints)
 3. Editable Transcript UI (Landlord reviews or corrects any misheard name or Taka amount)
-4. Structured JSON Extraction (Gemini API: temperature=0, JSON MIME, 3-model 429 failover)
-5. Strict Zod Validation (Rejects negative amounts, missing fields, or malformed JSON)
-6. Deterministic DB Entity Resolution (Normalizes "Flat/ফ্ল্যাট/bhai/ভাই"; NEVER guesses)
+4. Structured JSON Extraction (Gemini API: temperature=0, 4-model failover + safe 5xx fallback)
+5. Strict Zod v4 Validation (Rejects negative amounts, malformed JSON, or invalid contracts)
+6. Deterministic DB Entity Resolution (Normalizes "Flat/ফ্ল্যাট/ভাই"; resolves use_full_due in DB)
    └─ If 2 tenants named "Rahim" exist → returns `needs_clarification` radio-button picker
 7. Human-Readable Confirmation Card (Shows Tenant, Unit, BDT, Remaining Due / Editable SMS)
 8. Deterministic Backend Execution (Idempotent PostgreSQL RPC or Confirmed AppLink SMS)
@@ -619,8 +622,9 @@
           mandatory reason), and automatic post-payment SMS Receipt prompt.
         </li>
         <li>
-          <strong>Warm Customer Experience:</strong> Human-readable Bangla/English voice cards
-          (<code>VoiceConfirmationCard</code> &amp; <code>VoiceAnswerCard</code>), global
+          <strong>WCAG 2.2 AA Accessible Customer Experience:</strong> Human-readable Bangla/English
+          voice cards (<code>VoiceConfirmationCard</code> &amp; <code>VoiceAnswerCard</code>),
+          focus-safe modals, Owner Profile Settings (<code>GET/PATCH /api/profile</code>), global
           <code>Toast</code> feedback, localized <code>toFriendlyError</code> handling, and zero
           raw JSON or hackathon/demo text anywhere in the UI.
         </li>
@@ -681,28 +685,28 @@
           <line x1="336" y1="54" x2="386" y2="30" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="390" y="6" width="284" height="48" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.4" />
           <text x="532" y="23" text-anchor="middle" font-size="10" font-weight="700" fill="#064e3b">Supabase PostgreSQL + Auth (100% RLS)</text>
-          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">19 Tables • BIGINT *_paisa • 2 security_invoker Views</text>
-          <text x="532" y="47" text-anchor="middle" font-size="8.2" fill="#047857">3 Atomic RPCs • Append-Only payments &amp; audit_logs</text>
+          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">5 Migrations • 19 Tables • Composite FKs • BIGINT *_paisa</text>
+          <text x="532" y="47" text-anchor="middle" font-size="8.2" fill="#047857">3 Atomic RPCs • 2 security_invoker Views • Append-Only Audit</text>
 
           <!-- Middle Right: Google Gemini -->
           <line x1="336" y1="89" x2="386" y2="89" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="390" y="65" width="284" height="48" rx="8" fill="#ffffff" stroke="#0284c7" stroke-width="1.4" />
-          <text x="532" y="82" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Unified Google Gemini API (In-Memory)</text>
-          <text x="532" y="95" text-anchor="middle" font-size="8.4" fill="#334155">gemini-3.5-flash-lite → 2.5-flash → 2.5-flash-lite</text>
-          <text x="532" y="106" text-anchor="middle" font-size="8.2" fill="#0369a1">Native Bangla Audio ASR + Structured JSON Extraction</text>
+          <text x="532" y="82" text-anchor="middle" font-size="10" font-weight="700" fill="#0c4a6e">Unified Google Gemini API (x-goog-api-key)</text>
+          <text x="532" y="95" text-anchor="middle" font-size="8.2" fill="#334155">3.5-flash-lite → 3.1-flash-lite → flash-lite-latest → 3.8-flash</text>
+          <text x="532" y="106" text-anchor="middle" font-size="8.2" fill="#0369a1">Vocab-Hinted Bangla ASR + Strict Zod JSON Extraction</text>
 
-          <!-- Bottom Right: DO Relay -> AppLink -->
+          <!-- Bottom Right: Relay -> AppLink -->
           <line x1="336" y1="124" x2="386" y2="150" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="390" y="124" width="136" height="50" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4" />
-          <text x="458" y="140" text-anchor="middle" font-size="9.2" font-weight="700" fill="#92400e">DO Static-IPv4 Relay</text>
-          <text x="458" y="152" text-anchor="middle" font-size="8.1" fill="#475569">Node 22 + Hono ($4/mo)</text>
-          <text x="458" y="164" text-anchor="middle" font-size="7.9" fill="#92400e">HMAC + &lt;=60s Replay Guard</text>
+          <text x="458" y="140" text-anchor="middle" font-size="9.2" font-weight="700" fill="#92400e">Hardened AppLink Relay</text>
+          <text x="458" y="152" text-anchor="middle" font-size="8.0" fill="#475569">Docker Node 22 + Hono</text>
+          <text x="458" y="164" text-anchor="middle" font-size="7.8" fill="#92400e">HMAC + Nonce + 10m Cron</text>
 
           <line x1="526" y1="149" x2="554" y2="149" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="558" y="124" width="116" height="50" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
           <text x="616" y="141" text-anchor="middle" font-size="9.5" font-weight="700" fill="#064e3b">Banglalink</text>
           <text x="616" y="154" text-anchor="middle" font-size="9.2" font-weight="700" fill="#047857">AppLink SMS</text>
-          <text x="616" y="166" text-anchor="middle" font-size="7.8" fill="#334155">Whitelisted IP • S1000</text>
+          <text x="616" y="166" text-anchor="middle" font-size="7.8" fill="#334155">APP_019181 • S1000</text>
         </svg>
       </div>
 
@@ -731,19 +735,20 @@
           <h3 style="margin-top: 0">Security &amp; Multi-Tenant Isolation</h3>
           <ul style="margin-bottom: 0">
             <li>
-              <strong>100% RLS Coverage:</strong> All 19/19 tables enforce
-              <code>landlord_id = auth.uid()</code>; views use <code>security_invoker = true</code>
-              and RPCs run as <code>SECURITY INVOKER</code>.
+              <strong>100% RLS + Composite FKs:</strong> All 19/19 tables enforce
+              <code>landlord_id = auth.uid()</code> plus composite cross-tenant FKs (Migrations
+              004–005) and <code>security_invoker</code> views/RPCs.
             </li>
             <li>
               <strong>Zero <code>service_role</code> in User Routes:</strong> Worker validates and
-              forwards the caller's Supabase JWT directly to PostgreSQL.
+              forwards the caller's Supabase JWT; enforces CSP, HSTS, rate limits &amp; audio
+              magic-byte checks.
             </li>
             <li>
               <strong>Append-Only &amp; Privacy:</strong> Zero <code>UPDATE</code>/<code>DELETE</code>
               policies on <code>payments</code>, <code>payment_allocations</code>,
               <code>notification_logs</code>, and <code>audit_logs</code>. No NID photos or audio
-              files stored.
+              stored.
             </li>
           </ul>
         </div>
@@ -752,23 +757,26 @@
       <h3>Automated Quality Verification (GitHub Actions CI)</h3>
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
-        builds, and <strong>36/36 automated Vitest tests</strong> verifying integer money math, SQL
-        migration RLS/no-float invariants, ambiguous voice rejection, Gemini HTTP 429 model
-        failover, zero demo/hackathon UI copy, HMAC replay protection, and HTTP 200 AppLink error
-        parsing (<code>E1303</code>/<code>E1313</code>).
+        builds (no prod source maps), and <strong>70/70 automated Vitest tests</strong> verifying
+        integer money math, 19/19 RLS &amp; composite FK invariants, ambiguous voice rejection,
+        Gemini failover &amp; <code>use_full_due</code>, WCAG 2.2 AA &amp; modal focus stability,
+        HMAC+nonce replay guards, relay keep-warm, and HTTP 200 AppLink errors
+        (<code>E1303</code>/<code>E1313</code>).
       </p>
 
       <div class="card-warn">
         <h3 style="margin-top: 0">AI Tools &amp; Open-Source Disclosure (Booklet p. 11, 15, 18)</h3>
         <p style="margin-bottom: 0">
           In full compliance with AppQuest 2.0 rules, Team <strong>The Nerds</strong> discloses:
-          (1) <strong>Runtime AI:</strong> Google Gemini API (<code>gemini-3.5-flash-lite</code>,
-          <code>gemini-2.5-flash</code>, <code>gemini-2.5-flash-lite</code>) for in-memory Bangla
-          audio ASR and structured JSON extraction; (2) <strong>AI Development Assistants:</strong>
-          Google Antigravity and OpenCode CLI; and (3) <strong>Open-Source Stack:</strong> React 19,
-          TypeScript, Vite 6, Tailwind CSS v4, Hono, Zod, Vitest, Supabase JS, and
-          <code>hSenidMobileCPaaS/Applink-as-a-Skill</code> contract guidance. All build testing
-          uses synthetic test data only (<code>pnpm seed:demo</code>).
+          (1) <strong>Runtime AI:</strong> Google Gemini API (<code>gemini-3.5-flash-lite</code>
+          with pinned failover to <code>gemini-3.1-flash-lite</code>,
+          <code>gemini-flash-lite-latest</code>, and <code>gemini-3.8-flash</code> via
+          <code>x-goog-api-key</code> header) for in-memory Bangla ASR and structured JSON
+          extraction; (2) <strong>AI Development Assistants:</strong> Google Antigravity and
+          OpenCode CLI; and (3) <strong>Open-Source Stack:</strong> React 19, TypeScript, Vite 6,
+          Tailwind CSS v4, Hono, Zod v4, Vitest, Supabase JS, and
+          <code>hSenidMobileCPaaS/Applink-as-a-Skill</code>. Build testing uses synthetic test data
+          only (<code>pnpm seed:demo</code>).
         </p>
       </div>
 
@@ -825,25 +833,27 @@
 
       <h3>2. Solving the Cloudflare-to-AppLink Static-IP Blocker (<code>E1303</code>)</h3>
       <p>
-        Official AppLink authentication requires every API <code>POST</code> to originate from an
-        explicitly whitelisted static IPv4 address (unprovisioned IPs return <code>E1303</code>).
-        Because Cloudflare Workers operate over rotating Anycast egress IPs, direct
-        Worker-to-AppLink calls fail in production. We engineered an ultra-low-cost
-        (<strong>$4/mo</strong>), hardened relay:
+        Official AppLink authentication requires every API <code>POST</code> (for
+        <code>APP_019181</code>) to originate from whitelisted server IPs (unprovisioned IPs return
+        <code>E1303</code>). Because Cloudflare Workers operate over rotating Anycast egress IPs,
+        direct Worker-to-AppLink calls fail in production. We engineered a hardened, container-portable
+        relay (<strong>$0</strong> on Render Singapore free tier with automated 10-minute Cloudflare
+        Worker Cron keep-warm, or <strong>$4/mo</strong> on a dedicated DigitalOcean Static-IPv4
+        droplet):
       </p>
       <ul>
         <li>
           <code>apps/api</code> signs each confirmed SMS payload using Web Crypto
-          <strong>HMAC-SHA256</strong> over <code>{timestampSec}.{rawBody}</code>.
+          <strong>HMAC-SHA256</strong> over <code>{timestampSec}.{nonce}.{rawBody}</code> over
+          strictly enforced HTTPS (30s timeout + 10-min Cron <code>/health</code> warm-up).
         </li>
         <li>
-          <code>services/applink-relay</code> (Dockerized Node 22 / Hono container on a
-          <strong>DigitalOcean Basic Static-IPv4 Droplet — $4/mo, SGP1</strong>) verifies the
-          signature with <code>crypto.timingSafeEqual</code> and a strict <code>&lt;= 60s</code>
-          replay guard, enforces a hardcoded allowlist strictly to
-          <code>https://api.applink.com.bd/sms/send</code> (preventing SSRF), injects server-side
+          <code>services/applink-relay</code> (non-root Dockerized Node 22 / Hono container)
+          verifies the signature with <code>crypto.timingSafeEqual</code>, single-use nonce cache,
+          and a <code>&lt;= 60s</code> replay guard, enforces a hardcoded SSRF allowlist strictly to
+          <code>https://api.applink.com.bd/sms/send</code>, injects server-side
           <code>applicationId</code> + <code>password</code> (never logged or returned), and
-          dispatches from our single whitelisted static IPv4.
+          forwards sanitized responses.
         </li>
       </ul>
 
@@ -851,7 +861,7 @@
       <div class="flow-box">Landlord records ৳8,000 payment (Unit 3B) OR triggers Voice/Dashboard "SMS Reminder"
   └─► Mobile Bottom-Sheet Modal opens (shows +88019..., editable Bangla/English SMS)
         └─► Landlord taps "Send SMS" (dispatches confirmed:true + unique idempotency_key)
-              └─► Worker checks duplicate key ─► Signs &amp; calls DigitalOcean Static-IPv4 Relay
+              └─► Worker checks duplicate key ─► Signs (HMAC + nonce) &amp; calls AppLink Relay
                     └─► AppLink POST /sms/send ─► Parses JSON body (NEVER trusts HTTP 200 alone!)
                           ├─ statusCode === "S1000" ─► status="sent", logs requestId
                           └─ E1303 / E1313 / other  ─► status="failed", logs sanitized code</div>
@@ -1017,16 +1027,16 @@
 
       <div class="grid-3">
         <div class="card-accent">
-          <p class="kpi-num">36 / 36</p>
+          <p class="kpi-num">70 / 70</p>
           <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; UX Tests Passing</p>
         </div>
         <div class="card-accent">
           <p class="kpi-num">19 / 19</p>
-          <p class="kpi-label">PostgreSQL Tables Protected by Strict Supabase RLS</p>
+          <p class="kpi-label">PostgreSQL Tables Protected by RLS &amp; Composite FKs</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">$4 / mo</p>
-          <p class="kpi-label">Total Hackathon Cost (CF + Supabase + Gemini Free + $4 DO Relay)</p>
+          <p class="kpi-num">$0–$4/mo</p>
+          <p class="kpi-label">Full Prod Stack (CF + Supabase + Gemini + Render/DO Relay)</p>
         </div>
       </div>
 
@@ -1045,24 +1055,24 @@
       </div>
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
-      <div class="flow-box">✓ packages/shared   (14 tests) — Exact BigInt paisa math (zero floats), BD phone normalization,
-                                 19/19 RLS table guard, security_invoker views, append-only ledger
-✓ services/relay    ( 6 tests) — HMAC-SHA256 + 60s replay guard, S1000 check, HTTP 200 E1303/E1313
-                                 failure parsing, verified zero password leakage in responses
-✓ apps/api          (12 tests) — Fail-closed 401 JWT auth, ambiguous "Rahim" -> needs_clarification,
-                                 Gemini JSON extraction + HTTP 429 model failover, Zod negative-amount
-                                 rejection, Web Crypto HMAC, Bangla/English SMS builders
-✓ apps/web          ( 4 tests) — 100% bn/en i18n parity, ZERO hackathon/demo UI copy CI guard,
+      <div class="flow-box">✓ packages/shared   (24 tests) — Exact BigInt paisa math, BD phone normalization, 19/19 RLS +
+                                 composite FK migrations, CSP/HSTS, WCAG 2.2 AA &amp; Modal focus gates
+✓ services/relay    ( 8 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 check,
+                                 HTTP 200 E1303/E1313 parsing, zero password leakage in responses
+✓ apps/api          (29 tests) — Fail-closed 401 JWT, CSP/CORS/rate-limits, magic-byte audio check,
+                                 PGRST201 fallback, ambiguous "Rahim" -> needs_clarification,
+                                 vocab-hinted ASR, use_full_due, 4-model failover &amp; relay keep-warm
+✓ apps/web          ( 9 tests) — 100% bn/en i18n parity, ZERO hackathon/demo UI copy CI guard,
                                  localized toFriendlyError (429/E1303/auth) + Vite code-split build</div>
 
       <div class="grid-2" style="margin-top: 8px">
         <div class="card">
-          <h3 style="margin-top: 0">Ready to Ship Live by 16 Dec</h3>
+          <h3 style="margin-top: 0">Live Today &amp; Ready to Ship by 16 Dec</h3>
           <p style="margin-bottom: 0">
-            Our modular monolith, 3 SQL migrations, idempotent test seeder
-            (<code>pnpm seed:demo</code>), Dockerized DigitalOcean Static-IPv4 relay, zero-demo
-            Bangladeshi UX, and GitHub Actions CI are complete and passing. If shortlisted on Dec 5,
-            we will dedicate Dec 6–16 to jury feedback, AppLink OTP, and live production approval.
+            Our modular monolith, 5 SQL migrations, idempotent test seeder
+            (<code>pnpm seed:demo</code>), Dockerized AppLink relay with automated Cron keep-warm,
+            WCAG 2.2 AA Bangladeshi UX, and GitHub Actions CI are live and passing. If shortlisted
+            on Dec 5, we will dedicate Dec 6–16 to jury feedback, AppLink OTP, and pilot onboarding.
           </p>
         </div>
         <div class="card-accent">
@@ -1071,7 +1081,7 @@
             <strong>GitHub:</strong> <code>https://github.com/sisayeedcse/RentReady-AI</code>
           </p>
           <p style="margin-bottom: 4px">
-            <strong>Live URL:</strong> <code>[FILL IN: rentready-ai.&lt;sub&gt;.workers.dev]</code>
+            <strong>Live URL:</strong> <code>https://rentready-ai.thenerds.workers.dev</code>
           </p>
           <p style="margin-bottom: 0">
             <strong>2-Min Video:</strong> <code>[FILL IN: https://youtu.be/&lt;video-id&gt;]</code>

@@ -1,7 +1,8 @@
 import { formatBdt, toApplinkAddress } from "@rentready/shared";
 import { signRelayPayloadWebCrypto } from "../../lib/hmac.js";
 
-const RELAY_TIMEOUT_MS = 15_000;
+const RELAY_TIMEOUT_MS = 30_000;
+const RELAY_WARM_TIMEOUT_MS = 25_000;
 
 export interface ApplinkRelayResult {
   ok: boolean;
@@ -143,6 +144,63 @@ export async function dispatchApplinkSmsViaRelay(params: {
       statusDetail: isAbort ? "AppLink relay timed out" : "Unable to contact AppLink relay",
       requestId: null,
       errorCategory: "network_or_parse_error"
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export interface RelayWarmResult {
+  ok: boolean;
+  httpStatus: number;
+  reason?: string;
+}
+
+/**
+ * Safely pings `<relayUrl>/health` (GET, no credentials sent) to keep free-tier
+ * container relays warm before confirmed AppLink SMS dispatches.
+ */
+export async function warmApplinkRelay(params: {
+  relayUrl: string;
+  allowInsecureHttpRelay?: boolean;
+  timeoutMs?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<RelayWarmResult> {
+  const {
+    relayUrl,
+    allowInsecureHttpRelay = false,
+    timeoutMs = RELAY_WARM_TIMEOUT_MS,
+    fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args)
+  } = params;
+
+  if (!allowInsecureHttpRelay && !isAllowedRelayUrl(relayUrl, true)) {
+    return {
+      ok: false,
+      httpStatus: 0,
+      reason: "INSECURE_RELAY_URL"
+    };
+  }
+
+  const healthUrl = `${relayUrl.replace(/\/+$/, "")}/health`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    const res = await fetchImpl(healthUrl, {
+      method: "GET",
+      headers: { Accept: "application/json" },
+      signal: controller.signal
+    });
+    return {
+      ok: res.ok,
+      httpStatus: res.status
+    };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      httpStatus: 0,
+      reason: isAbort ? "RELAY_WARM_TIMEOUT" : "RELAY_WARM_UNREACHABLE"
     };
   } finally {
     clearTimeout(timeout);

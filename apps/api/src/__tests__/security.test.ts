@@ -8,7 +8,11 @@ import {
   sanitizeLogValue,
   validateAudioUpload
 } from "../lib/security.js";
-import { dispatchApplinkSmsViaRelay, isAllowedRelayUrl } from "../modules/notifications/applink.js";
+import {
+  dispatchApplinkSmsViaRelay,
+  isAllowedRelayUrl,
+  warmApplinkRelay
+} from "../modules/notifications/applink.js";
 import { GeminiAudioAsrProvider } from "../modules/voice/asr.js";
 import { extractVoiceIntent } from "../modules/voice/extractor.js";
 
@@ -210,6 +214,51 @@ describe("Credential & Transport Hardening (Gemini Headers & Relay HTTPS/Nonce)"
       headers["x-relay-nonce"]
     );
     expect(headers["x-relay-signature"]).toBe(expectedSig);
+  });
+
+  it("pings /health over HTTPS without credentials for relay keep-warm and blocks insecure remote HTTP", async () => {
+    const blocked = await warmApplinkRelay({
+      relayUrl: "http://159.89.10.20:8788"
+    });
+    expect(blocked).toEqual({
+      ok: false,
+      httpStatus: 0,
+      reason: "INSECURE_RELAY_URL"
+    });
+
+    const mockFetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ status: "ok", service: "rentready-applink-relay" }), {
+          status: 200
+        })
+    ) as unknown as typeof fetch;
+
+    const ok = await warmApplinkRelay({
+      relayUrl: "https://rentready-applink-relay.onrender.com/",
+      fetchImpl: mockFetch
+    });
+    expect(ok).toEqual({ ok: true, httpStatus: 200 });
+
+    const [calledUrl, init] = (mockFetch as ReturnType<typeof vi.fn>).mock.calls[0] as [
+      string,
+      RequestInit
+    ];
+    expect(calledUrl).toBe("https://rentready-applink-relay.onrender.com/health");
+    expect(init.method).toBe("GET");
+    expect(JSON.stringify(init.headers ?? {})).not.toContain("signature");
+
+    const failingFetch = vi.fn(async () => {
+      throw new Error("socket hang up");
+    }) as unknown as typeof fetch;
+    const failed = await warmApplinkRelay({
+      relayUrl: "https://rentready-applink-relay.onrender.com",
+      fetchImpl: failingFetch
+    });
+    expect(failed).toEqual({
+      ok: false,
+      httpStatus: 0,
+      reason: "RELAY_WARM_UNREACHABLE"
+    });
   });
 });
 
