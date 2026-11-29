@@ -24,12 +24,12 @@ Every voice or text command in RentReady AI executes through this strict, human-
    - Strips "Flat/Unit/ফ্ল্যাট/ইউনিট/ভাই" and converts Bangla digits (০-৯ -> 0-9)
    - Resolves use_full_due: true ("Unit 1 A Paid Rent") strictly from PostgreSQL (NEVER from LLM!)
    - Exact match -> resolved; multiple matches ("Rahim") or edit-distance-1 close matches ("4K" -> "4A")
-     ALWAYS return needs_clarification radio picker — NEVER auto-executed!
+     ALWAYS return needs_clarification radio picker (including payment history & reminders) — NEVER guesses!
    - Runs detectPaymentWarnings() to flag duplicate TrxID, 48h duplicate payment, or amount mismatch
 7. Human-Readable Confirmation Card (Tenant, Unit, exact BDT, Full Due badge, Remaining Due,
-   Duplicate/Mismatch warnings, or editable SMS preview)
-8. Explicit Confirmation -> Deterministic Backend Execution (Idempotent RPC or Confirmed AppLink SMS)
-9. Append-Only Audit Trail (voice_sessions -> voice_actions -> audit_logs / notification_logs)
+   Duplicate/Mismatch warnings, or editable SMS preview per candidate)
+8. Explicit Confirmation -> Deterministic Backend Execution (Idempotent RPC, Payment History lookup, or Confirmed AppLink SMS)
+9. Append-Only Audit Trail & Searchable Voice History (voice_sessions -> voice_actions -> GET /api/voice/actions -> audit_logs)
 ```
 
 ### Non-Negotiable AI Safety Rules (Enforced by Automated Tests)
@@ -54,9 +54,9 @@ Every voice or text command in RentReady AI executes through this strict, human-
 1. **`record_rent_payment` (Write — Confirmation Required):** Requires `(tenant_name_query || unit_code_query)` AND `(amount_bdt > 0 || use_full_due === true)`. Supports `payment_method` (`cash|bkash|nagad|bank|other`), `reference_no`, `billing_month`, `notes`. Runs `detectPaymentWarnings()` pre-confirmation and executes `record_payment_atomic` with `idempotency_key`.
 2. **`record_expense` (Write — Confirmation Required):** Requires `amount_bdt > 0`, `category_query`, `description`. Resolves property deterministically; inserts into `expenses` + `audit_logs` with `idempotency_key`.
 3. **`get_outstanding_rent` (Read-Only):** Queries `v_obligation_balances` (`outstanding_paisa > 0`) with escaped `ILIKE` filters.
-4. **`get_monthly_collection` (Read-Only):** Queries `v_dashboard_summary` for DB-computed monthly totals.
-5. **`get_payment_history` (Read-Only):** Resolves tenancy deterministically and returns recent `payments` + reversals.
+4. **`get_monthly_collection` (Read-Only):** Computes month- and/or property-filtered expected, collected, outstanding, expenses, and net result deterministically from PostgreSQL (`v_dashboard_summary` / filtered queries).
+5. **`get_payment_history` (Read-Only, Disambiguation-Safe):** Resolves tenancy deterministically; if multiple or close matches exist, creates a `needs_clarification` picker and returns exact payment + reversal history upon selection.
 6. **`create_maintenance_request` (Write — Confirmation Required):** Requires `title`, `description`, `priority`. Inserts into `maintenance_requests` + `audit_logs`.
-7. **`prepare_rent_reminder` (External SMS — Strict Confirmation Required):** Resolves tenant + phone + exact DB `outstanding_paisa`, checks Banglalink prefix, renders editable SMS preview, and dispatches via AppLink Relay only after confirmation.
-8. **`get_property_summary` (Read-Only):** Queries `v_dashboard_summary` for occupancy, rent, expenses, net operating result, and open maintenance.
+7. **`prepare_rent_reminder` (External SMS — Strict Confirmation Required):** Resolves tenant + phone + exact DB `outstanding_paisa` (including per-candidate SMS previews when disambiguating), checks Banglalink prefix, renders editable SMS preview, and dispatches via AppLink Relay only after confirmation.
+8. **`get_property_summary` (Read-Only):** Returns occupancy, rent, expenses, net operating result, and open maintenance (supporting optional `property_name_query`).
 9. **`unknown` (Safe Fallback):** Returned with a human-readable `reason` whenever input is invalid or unsupported.

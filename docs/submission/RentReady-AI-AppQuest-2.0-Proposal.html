@@ -290,13 +290,13 @@
 
       <h3>Brief Project Description</h3>
       <p>
-        <strong>RentReady AI</strong> empowers small residential landlords in Bangladesh (managing
-        2–20 units) to replace paper notebooks (<em>khata</em>) and unstructured bKash screenshots
-        with a fast, mobile-first Bangla/English operations app. Landlords speak naturally in Bangla
-        or Banglish to log full/partial rent payments, utility charges, expenses, and repairs—backed
-        by an immutable PostgreSQL ledger (<code>BIGINT *_paisa</code>, zero floats), downloadable
-        <strong>Digital Rent Receipts</strong>, pre-confirmation <strong>Duplicate &amp; TrxID
-        Reconciliation</strong>, per-building <strong>Monthly Owner Reports (PDF/CSV)</strong>, and
+        <strong>RentReady AI</strong> empowers small residential landlords in Bangladesh (2–20
+        units) to replace paper notebooks (<em>khata</em>) and messy bKash screenshots with a
+        mobile-first Bangla/English operations app. Landlords speak naturally in Bangla or Banglish
+        to record full/partial rent, utility charges, security deposits, expenses, and maintenance—
+        backed by an immutable PostgreSQL ledger (<code>BIGINT *_paisa</code>), downloadable
+        <strong>Digital Receipts</strong>, <strong>TrxID Reconciliation</strong>, per-building
+        <strong>Monthly Owner Reports (PDF/CSV)</strong>, <strong>PDPA Data Export</strong>, and
         confirmed <strong>Banglalink AppLink SMS</strong>.
       </p>
 
@@ -421,12 +421,13 @@
           confirmation before any write or SMS.
         </li>
         <li>
-          <strong>Immutable Ledger, Digital Receipts &amp; Owner Reports:</strong> Stored in
+          <strong>Immutable Ledger, Deposits, Receipts &amp; Owner Reports:</strong> Stored in
           <code>BIGINT *_paisa</code> across 5 SQL migrations and 19 RLS-protected tables with
-          composite FKs, FIFO allocations, utility adjustments, and immutable reversals. Includes
-          downloadable <strong>Digital Rent Receipts</strong> (<code>RR-YYYYMM-XXXXXX</code>),
-          <strong>TrxID Statement Reconciliation</strong>, and per-building <strong>Monthly Owner
-          Reports (PDF &amp; CSV)</strong>.
+          composite FKs, FIFO allocations, utility adjustments, <strong>Security Deposits</strong>
+          (<code>/api/deposits</code>), immutable reversals &amp; expense soft-voids, lease
+          move-outs, maintenance timelines, downloadable <strong>Digital Receipts</strong>,
+          <strong>TrxID Reconciliation</strong>, <strong>Monthly Owner Reports (PDF/CSV)</strong>,
+          and <strong>PDPA JSON Data Export</strong>.
         </li>
         <li>
           <strong>$0/Month Static-IP Banglalink AppLink SMS (<code>APP_019181</code>):</strong>
@@ -612,23 +613,24 @@
       <h3>Production-Grade Operations (Touch UI + Voice Parity)</h3>
       <ul>
         <li>
-          <strong>Digital Receipts &amp; Payment Reconciliation:</strong> Every payment generates a
-          downloadable/printable bilingual receipt (<code>RR-YYYYMM-XXXXXX</code>) with TrxID,
-          reversal watermark, and 1-tap <strong>AppLink SMS</strong> or <strong>WhatsApp</strong>
-          share. Pre-confirmation guards (<code>POST /api/payments/check</code>) and a batch
-          <strong>TrxID Reconciliation</strong> matcher flag duplicates and mismatches automatically.
+          <strong>Digital Receipts, Deposits &amp; Reconciliation:</strong> Downloadable bilingual
+          receipts (<code>RR-YYYYMM-XXXXXX</code>) with 1-tap <strong>AppLink SMS</strong> &amp;
+          <strong>WhatsApp</strong>, pre-confirmation duplicate/mismatch guards
+          (<code>POST /api/payments/check</code>), batch <strong>TrxID Reconciliation</strong>,
+          <strong>Security Deposits</strong> lifecycle, and immutable expense soft-voids.
         </li>
         <li>
-          <strong>Per-Building Monthly Owner Reports &amp; Utility Controls:</strong> Export
-          print-ready <strong>A4 PDF</strong> or formula-safe <strong>CSV</strong> reports per
-          building (<code>GET /api/reports/monthly</code>) showing reporting period, collections,
-          dues, expenses, occupancy %, net income, and unit rent roll—plus live utility charge edits
-          (<code>PATCH /api/obligations/:id/utility</code>).
+          <strong>Monthly Owner Reports &amp; Complete Lifecycle CRUD:</strong> Per-building
+          <strong>A4 PDF</strong> &amp; formula-safe <strong>CSV</strong> reports
+          (<code>GET /api/reports/monthly</code>), utility charge edits, property/unit/tenant
+          edit &amp; archive, <strong>Lease Move-Out</strong> (<code>/tenancies/:id/end</code>),
+          and maintenance timeline notes linked to repair expenses.
         </li>
         <li>
-          <strong>WCAG 2.2 AA Bilingual Customer Experience:</strong> TallyKhata-style dashboard,
-          Owner Profile Settings (<code>GET/PATCH /api/profile</code>), focus-safe modals, localized
-          <code>toFriendlyError</code> guidance, and zero raw JSON or demo text in the UI.
+          <strong>WCAG 2.2 AA Bilingual UX, Voice History &amp; PDPA Export:</strong> Searchable
+          <strong>Voice History</strong> (<code>GET /api/voice/actions</code>), Owner Profile
+          Settings with synced language, bilingual Legal Policies, and self-service
+          <strong>PDPA 2026 JSON Data Export</strong> (<code>GET /api/account/export</code>).
         </li>
       </ul>
 
@@ -760,10 +762,10 @@
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
         builds, and <strong>80/80 automated Vitest tests</strong> (plus <code>pnpm audit --prod</code>
-        = 0 vulns) verifying integer money math, 19/19 RLS &amp; composite FKs, duplicate/mismatch
-        reconciliation, Monthly Owner Report math, XSS-safe receipts &amp; CSV formula neutralization,
-        ambiguous/close-match voice resolution, Gemini 3.x failover, HMAC+nonce+Fixie proxy guards,
-        and HTTP 200 AppLink errors (<code>E1303</code>/<code>E1313</code>).
+        = 0 vulns) verifying integer money math, 19/19 RLS &amp; composite FKs, deposits/edit/move-out
+        schemas, PDPA self-service export auth, duplicate/mismatch reconciliation, Monthly Owner
+        Reports, XSS-safe receipts &amp; CSV formula neutralization, Gemini 3.x failover, HMAC+nonce
+        +Fixie proxy guards, and HTTP 200 AppLink errors (<code>E1303</code>/<code>E1313</code>).
       </p>
 
       <div class="card-warn">
@@ -984,8 +986,8 @@
           <tr>
             <td><strong>Months 3–4</strong><br />(Feb – Mar 2027)</td>
             <td>
-              Upgrade to Supabase Pro (daily automated backups); integrate BTRC-compliant
-              multi-operator SMS fallback (GP/Robi/Airtel); ship Caretaker RBAC &amp; Deposit UI.
+              Upgrade to Supabase Pro (daily automated backups) &amp; dedicated VPS relay; integrate
+              BTRC-compliant multi-operator SMS fallback (GP/Robi/Airtel); ship Caretaker RBAC.
             </td>
             <td>
               Launch 30-second Bangla Facebook Reels demonstrating the voice-to-SMS receipt flow;
@@ -1056,15 +1058,15 @@
       </div>
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
-      <div class="flow-box">✓ packages/shared   (26 tests) — Exact BigInt paisa math, BD phone normalization, 19/19 RLS +
-                                 composite FK migrations, CSP/HSTS, WCAG 2.2 AA &amp; Zod schemas
+      <div class="flow-box">✓ packages/shared   (26 tests) — BigInt paisa math, BD phones, 19/19 RLS + composite FKs,
+                                 Deposits/Edit/Move-Out/Maintenance/PDPA Zod &amp; WCAG hygiene
 ✓ services/relay    ( 9 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 check,
                                  HTTP 200 E1303/E1313 parsing, FIXIE_URL credential redaction
-✓ apps/api          (33 tests) — Fail-closed 401 JWT, CSP/CORS/rate-limits, magic-byte audio check,
-                                 ambiguous/close-match (4K→4A) resolver, Gemini 3.x failover + 5xx
-                                 fallback, duplicate/mismatch check &amp; Monthly Owner Report math
-✓ apps/web          (12 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic errors,
-                                 TrxID reconciliation, XSS-safe receipts &amp; formula-safe CSV export</div>
+✓ apps/api          (33 tests) — Fail-closed 401 across all CRUD/Deposits/Export/Voice routes,
+                                 close-match (4K→4A), Gemini 3.x failover + 5xx fallback,
+                                 duplicate/mismatch checks &amp; Monthly Owner Report math
+✓ apps/web          (12 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic
+                                 errors, TrxID reconciliation, XSS-safe receipts &amp; safe CSV</div>
 
       <div class="grid-2" style="margin-top: 8px">
         <div class="card">
