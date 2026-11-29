@@ -1,65 +1,55 @@
-# 05 — AppQuest 2.0 MVP Scope & Scope Challenge
+# 05 — AppQuest 2.0 MVP Scope (As Delivered in Release A)
 
-**Last Updated:** 2026-11-22  
+**Last Updated:** 2026-11-29  
+**Live Deployment:** `https://rentready-ai.thenerds.workers.dev`  
 **Epistemic Legend:** `[Official requirement]` | `[Verified technical fact]` | `[Recommendation]` | `[Assumption]` | `[Unknown]` | `[Unverified]`
 
 ---
 
-## 1. Critical Scope Challenge (Honest Architecture Review)
+## 1. Delivered Release A Scope (AppQuest 2.0 MVP)
 
-The initial 20-item MVP list is **ambitious for an autonomous AI workflow running on free-tier rate-limited models**. Attempting to build every secondary screen and edge case simultaneously will burn OpenRouter daily quotas, inflate bug surface area, and jeopardize the mandatory **working AppLink integration** and **immutable financial ledger** `[Recommendation]`.
+All core Release A vertical slices plus high-value financial reconciliation and reporting upgrades are **implemented, tested (78/78 Vitest tests), and deployed live**:
 
-### Recommended Cuts / Tightening Within Release A
-1. **Collapse Building/Floor Hierarchy UI for MVP:** Keep `properties`, `buildings`, `floors`, and `units` in the database schema so we never need a breaking migration later, **but** auto-create a default Building and allow optional Floor labels in the MVP UI so a landlord can add a property and 6 units in under 60 seconds `[Recommendation]`.
-2. **Defer Deposits & Advance Rent Full Workflows to Release B:** Create the `deposits` table and `advance_balance` ledger support in the schema, **but** focus MVP UI on Monthly Obligations + Full/Partial Payments + Allocations + Expenses + Reversals `[Recommendation]`.
-3. **Defer AppLink OTP & Cron Triggers to Release B:** AppQuest 2.0 requires at least one working AppLink API. Shipping **rock-solid, confirmed AppLink SMS Reminders and Payment Receipts** with real provider logs is far stronger than half-finished OTP + Cron `[Recommendation]`.
-4. **No Photo Uploads in Release A:** Skip property/maintenance photo uploads until Release B to avoid Supabase Storage MIME/virus/size hardening overhead during hackathon crunch `[Recommendation]`.
-
----
-
-## 2. Locked Release A (AppQuest 2.0 MVP) Scope
-
-### Must-Have Functional Vertical Slices
-1. **Auth & Isolation:** Supabase Email/Password login, logout, session refresh, landlord profile, strict Supabase RLS per landlord.
-2. **Property & Unit Setup:** Create/edit properties and units (unit number, default monthly rent, occupancy status).
-3. **Tenants & Tenancies:** Create tenants (name, phone with Banglalink indicator, notes), assign active tenancy to a unit, view tenancy history.
-4. **Rent Obligations & Ledger:** Generate monthly rent obligations for active tenancies; record **full or partial payments** with explicit `payment_allocations` (in integer paisa); compute exact outstanding balance from DB; support **payment reversal** (never hard delete).
-5. **Expenses & Maintenance:** Record property/unit expenses by category; create and update maintenance requests (open / in_progress / resolved).
-6. **Bangla Voice + Text AI Copilot:**
-   - Record audio in browser (`MediaRecorder`) -> upload to Worker -> replaceable ASR (`Groq Whisper Large V3 Turbo`) -> editable Bangla/Banglish transcript (plus direct text input fallback).
-   - Structured intent extraction via pinned OpenRouter model -> strict Zod validation -> deterministic tenant/unit entity resolution (with disambiguation prompt if ambiguous).
-   - Mandatory **Confirmation Card** before executing any write or SMS.
-   - Support all 8 core action contracts (`record_rent_payment`, `record_expense`, `get_outstanding_rent`, `get_monthly_collection`, `get_payment_history`, `create_maintenance_request`, `prepare_rent_reminder`, `get_property_summary`).
-7. **Working AppLink SMS Integration:**
-   - Send confirmed SMS rent reminders and SMS payment receipts via fixed-IP relay to `https://api.applink.com.bd/sms/send`.
-   - Enforce idempotency key, log raw sanitized provider `statusCode` (`S1000` vs error codes) and `requestId` in `notification_logs`.
-   - Clearly inform the user if a tenant's phone number is non-Banglalink (cannot be routed via AppLink).
-8. **Database-Backed Dashboard & Audit Log:**
-   - Real-time DB-calculated KPIs: total units, occupancy %, expected rent, collected rent, outstanding rent, total expenses, net operating result.
-   - Overdue tenants list, recent payments, open maintenance, and filterable audit log.
-9. **Responsive Bangla/English UI:** Mobile-first web app (works cleanly on 375px phone screens and desktop).
-10. **Quality & Deployment:** Unit + integration tests (Vitest), CI via GitHub Actions, live deployment on Cloudflare Workers (Static Assets + Hono API) + Supabase + Fixed-IP AppLink Relay.
+1. **Auth, Profile & Tenant Isolation:** Supabase Email/Password sign-up/sign-in/password recovery, **Owner Profile Settings** (`GET/PATCH /api/profile` syncing `public.profiles` and Auth metadata), and 100% Supabase RLS across all 19 tables with composite cross-tenant foreign keys (5 sequential SQL migrations).
+2. **Property & Unit Setup:** Create/manage properties (auto-creating a default Main Building for fast onboarding) and units (unit code, floor label, default monthly rent in integer `paisa`, occupancy status).
+3. **Tenants & Tenancies:** Create tenants (with Bangladesh phone normalization and Banglalink `+88019`/`+88014` operator badge), assign active tenancy to a unit (single active tenancy constraint enforced in PostgreSQL).
+4. **Rent Obligations, Utility Charges & Immutable Ledger:**
+   - Generate monthly rent obligations idempotently (`Asia/Dhaka`).
+   - Adjust **Utility / Service Charges** on open bills (`PATCH /api/obligations/:id/utility` — PostgreSQL recomputes `amount_due_paisa = base_rent_paisa + utility_charges_paisa`).
+   - Record **full or partial payments** with FIFO `payment_allocations` (integer `BIGINT *_paisa`, zero floats), optional `reference_no` (TrxID), and **immutable payment reversals** (zero hard deletes).
+5. **Digital Receipts & Payment Reconciliation:**
+   - Downloadable & print-ready bilingual **Digital Rent Receipts** (`RR-YYYYMM-XXXXXX`) with TrxID, immutable ledger ID, Reversal watermark, 1-click **AppLink SMS**, and **WhatsApp (`wa.me`)** sharing.
+   - Pre-confirmation deterministic **Duplicate & Amount Mismatch Guard** (`POST /api/payments/check` + Voice Copilot warnings) flagging duplicate TrxIDs, recent 48-hour identical payments, overpayments, and partial payments before confirmation.
+   - Batch **Reference / TrxID Statement Reconciliation** modal matching pasted bKash/Nagad/Bank lines against recorded payments (`Matched`, `Amount Mismatch`, `Duplicate Ref`, `Unrecorded`).
+6. **Monthly Owner Report (Per-Building & Combined):**
+   - RLS-enforced `GET /api/reports/monthly?month=YYYY-MM&property_id=...` with explicit reporting period, collections, outstanding balances, expenses + category breakdown, occupancy %, net operating income, and unit-by-unit rent roll.
+   - One-click **Print / Save A4 PDF** and **Formula-Safe CSV Export**.
+7. **Expenses & Maintenance:** Record property/unit expenses by category; create and update maintenance requests (`open`, `in_progress`, `resolved`, `closed`).
+8. **Bangla/Banglish Voice + Text AI Copilot:**
+   - Cross-browser `MediaRecorder` capture (`250ms` timeslice, 5 MB + binary magic-byte validation) → in-memory **Google Gemini Native Multimodal Audio ASR** with landlord-scoped unit/tenant vocabulary hints → editable transcript (+ direct text fallback).
+   - Pinned **Google Gemini** structured JSON extraction (`gemini-3.5-flash-lite` + 3 live 3.x fallbacks + safe deterministic 5xx fallback) → strict Zod v4 validation → deterministic DB entity resolution (including `use_full_due` DB balance lookup and close-match disambiguation like `4K` → confirms `4A`) → mandatory **Confirmation Card** with duplicate/mismatch warnings.
+   - Supports all 8 core action contracts (`record_rent_payment`, `record_expense`, `get_outstanding_rent`, `get_monthly_collection`, `get_payment_history`, `create_maintenance_request`, `prepare_rent_reminder`, `get_property_summary`).
+9. **Banglalink AppLink SMS Integration (`APP_019181`):**
+   - Confirmed payment receipts & rent reminders routed through HMAC-SHA256 + nonce-protected Dockerized relay (`https://rentready-applink-relay.onrender.com`) using **Fixie Free** static-IP outbound proxy (`52.87.82.133`, `52.5.155.132`) to `https://api.applink.com.bd/sms/send`.
+   - Strict `statusCode === "S1000"` parsing, `idempotency_key` deduplication, `notification_logs` audit trail, and 1-tap **WhatsApp** / **Copy** fallback for non-Banglalink numbers.
+10. **Quality, Security & Deployment:** **78/78 Vitest tests**, **0 production npm vulnerabilities**, GitHub Actions CI, CSP/HSTS/CORS/rate-limits, WCAG 2.2 AA bilingual UI, live \$0/mo production deployment.
 
 ---
 
-## 3. Explicitly Postponed (Out of Scope for Release A)
+## 2. Explicitly Postponed (Scheduled for Release B / C)
 
-- Property marketplace / rental listings.
-- Automatic rent collection / bKash / Nagad / SSLCommerz payment gateways.
-- Legal notice automation / PRCA compliance engine.
-- AI rent price prediction.
-- Native Android/iOS apps (mobile-first responsive web app covers mobile usage).
-- AppLink USSD, CaaS, Subscription billing.
-- Complex multi-agent AI orchestration.
-- Tenant self-service portal and multi-staff caretaker RBAC (scheduled for Release C/D).
+- AppLink OTP verification (`POST /otp/request`, `/otp/verify`) & live production operator sign-off (Release B — Dec 6–16 Enhancement Sprint).
+- Security Deposits management UI (`deposits` table is already deployed in Migration 001 with RLS).
+- Multi-operator BD SMS aggregator fallback (GP/Robi/Airtel), Caretaker RBAC, and bKash/Nagad SaaS subscription billing (Release C).
+- Property marketplace listings, AI rent price prediction, and native Android/iOS apps (out of scope).
 
 ---
 
-## 4. MVP Definition of Done (Acceptance Criteria)
+## 3. MVP Acceptance Criteria (Verified Status)
 
-- [ ] A new landlord can register, add 1 property with 3 units, add 2 tenants, generate a monthly rent obligation, and record a partial payment (e.g., 8,000 BDT against 12,000 BDT), seeing exactly 4,000 BDT outstanding everywhere.
-- [ ] Reversing a payment restores the 12,000 BDT outstanding balance while preserving both the original payment and the reversal entry in the ledger and audit log.
-- [ ] Speaking a Bangla/Banglish command produces an editable transcript, extracts a validated JSON action, resolves the exact tenant/unit, requires confirmation, executes deterministically, and logs an audit entry.
-- [ ] Confirming an SMS receipt or reminder calls the real AppLink API via the static-IP relay, returns `S1000`, logs the `requestId`, and delivers a real SMS to a Banglalink handset.
-- [ ] Cross-tenant RLS test proves Landlord A cannot read or mutate Landlord B's properties, tenants, payments, or notifications.
-- [ ] All automated tests pass cleanly in CI (`npm test` / `pnpm test`).
+- [x] Landlord registration, property/unit/tenant setup, utility adjustments, monthly bills, and full/partial payments in exact integer `paisa`.
+- [x] Immutable payment reversals restoring exact due balances while preserving full audit history.
+- [x] Digital downloadable rent receipts, pre-confirmation duplicate/mismatch flags, statement TrxID reconciliation, and per-building downloadable Monthly Owner Reports (PDF & CSV).
+- [x] Bangla/Banglish voice → editable transcript → Zod-validated JSON → deterministic entity resolution → mandatory human Confirmation Card → deterministic DB write + audit log.
+- [x] Cross-tenant RLS + composite FK isolation, zero production vulnerabilities, and 78/78 automated tests passing in CI.
+- [ ] Live AppLink `S1000` SMS handset screenshot *(relay + Fixie static-IP tunnel verified live against `api.applink.com.bd` returning `requestId`; awaiting AppLink Dev Support whitelist confirmation for `52.87.82.133` & `52.5.155.132`)*.

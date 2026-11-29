@@ -277,7 +277,8 @@
         <h1>RentReady AI</h1>
         <p>
           Bangla-First, AI-Assisted Rental Property Operations SaaS with an Immutable Integer-Paisa
-          Financial Ledger &amp; Confirmed Banglalink AppLink SMS Integration
+          Ledger, Digital Receipts &amp; Reconciliation, Monthly Owner Reports &amp; Confirmed
+          Banglalink AppLink SMS
         </p>
       </div>
 
@@ -291,11 +292,12 @@
       <p>
         <strong>RentReady AI</strong> empowers small residential landlords in Bangladesh (managing
         2–20 units) to replace paper notebooks (<em>khata</em>) and unstructured bKash screenshots
-        with a fast, mobile-first Bangla/English operations app. Landlords tap a prominent voice
-        microphone button and speak naturally in Bangla or mixed Banglish to record full or partial
-        rent payments, log property expenses, track repairs, and query dues—backed by an immutable
-        PostgreSQL financial ledger (exact integer <code>paisa</code> math, zero floats) and
-        confirmed <strong>Banglalink AppLink SMS</strong> payment receipts and rent reminders.
+        with a fast, mobile-first Bangla/English operations app. Landlords speak naturally in Bangla
+        or Banglish to log full/partial rent payments, utility charges, expenses, and repairs—backed
+        by an immutable PostgreSQL ledger (<code>BIGINT *_paisa</code>, zero floats), downloadable
+        <strong>Digital Rent Receipts</strong>, pre-confirmation <strong>Duplicate &amp; TrxID
+        Reconciliation</strong>, per-building <strong>Monthly Owner Reports (PDF/CSV)</strong>, and
+        confirmed <strong>Banglalink AppLink SMS</strong>.
       </p>
 
       <h3>Team Details — Team: The Nerds (4 Members)</h3>
@@ -409,45 +411,43 @@
       <h3>Three Core Engineering Pillars</h3>
       <ol>
         <li>
-          <strong>Safe Bangla &amp; Banglish Voice-to-Confirmed-Ledger:</strong> A landlord taps
-          the Hero Voice Launcher or raised bottom-bar mic and speaks naturally—<em>"ফ্ল্যাট 3B এর
-          রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em> or <em>"Unit 1A paid rent"</em>. Our unified
-          <strong>Google Gemini API</strong> pipeline (<code>gemini-3.5-flash-lite</code> with
-          pinned failover to <code>gemini-3.1-flash-lite</code>, <code>gemini-flash-lite-latest</code>,
-          and <code>gemini-3.8-flash</code>) validates audio magic bytes, transcribes in-memory
-          using landlord-scoped unit/tenant vocabulary hints (zero audio stored), extracts strict
-          Zod v4 JSON (resolving <code>use_full_due</code> directly from PostgreSQL—never guessing),
-          and gates every write or SMS behind a Bangla/English <strong>Confirmation Card</strong>.
+          <strong>Safe Bangla &amp; Banglish Voice-to-Confirmed-Ledger:</strong> Landlords speak
+          naturally—<em>"ফ্ল্যাট 3B এর রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em> or <em>"Unit 1 A Paid
+          Rent"</em>. Our unified <strong>Google Gemini API</strong> pipeline
+          (<code>gemini-3.5-flash-lite</code> with 3 live 3.x fallbacks + deterministic 5xx
+          fallback) validates audio magic bytes, transcribes in-memory with landlord vocabulary
+          hints, resolves <code>use_full_due</code> and close unit matches (e.g. <code>4K→4A</code>)
+          deterministically in PostgreSQL, flags duplicates/mismatches, and requires explicit human
+          confirmation before any write or SMS.
         </li>
         <li>
-          <strong>Deterministic, Immutable Financial Ledger:</strong> Every taka is stored in
-          PostgreSQL <code>BIGINT *_paisa</code> columns (<code>1 BDT = 100 paisa</code>, zero
-          floating-point math) across 5 sequential SQL migrations with composite cross-tenant
-          foreign keys. Balances are derived live inside <code>security_invoker</code> SQL views
-          from <code>rent_obligations</code> minus <code>SUM(payment_allocations)</code>. Confirmed
-          payments are append-only and never hard-deleted—corrections create atomic reversal rows
-          with full audit trails.
+          <strong>Immutable Ledger, Digital Receipts &amp; Owner Reports:</strong> Stored in
+          <code>BIGINT *_paisa</code> across 5 SQL migrations and 19 RLS-protected tables with
+          composite FKs, FIFO allocations, utility adjustments, and immutable reversals. Includes
+          downloadable <strong>Digital Rent Receipts</strong> (<code>RR-YYYYMM-XXXXXX</code>),
+          <strong>TrxID Statement Reconciliation</strong>, and per-building <strong>Monthly Owner
+          Reports (PDF &amp; CSV)</strong>.
         </li>
         <li>
-          <strong>Production-Grade Banglalink AppLink SMS (<code>APP_019181</code>):</strong>
-          Confirmed payment receipts and overdue reminders dispatch via
+          <strong>$0/Month Static-IP Banglalink AppLink SMS (<code>APP_019181</code>):</strong>
+          Confirmed receipts and reminders dispatch via
           <code>POST https://api.applink.com.bd/sms/send</code> through our Dockerized Node 22 /
-          Hono relay authenticated by HMAC-SHA256 + single-use nonce + <code>&lt;=60s</code> replay
-          guard, kept warm automatically by a 10-minute Cloudflare Worker Cron trigger (with turnkey
-          <strong>$4/mo DigitalOcean Static-IPv4</strong> droplet portability for dedicated
-          single-IP whitelisting).
+          Hono relay on Render Free (HMAC-SHA256 + single-use nonce + 10-min Cron warm-up) routed
+          through <strong>Fixie Free Static-IP Proxy</strong>
+          (<code>52.87.82.133</code>, <code>52.5.155.132</code>), with turnkey VPS portability
+          (<code>install-vm.sh</code>) for commercial scale.
         </li>
       </ol>
 
       <h3>Production-Ready Engineering Beyond the Hackathon</h3>
       <p>
         Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as a WCAG 2.2 AA
-        strictly typed TypeScript modular monolith with zero demo/hackathon copy and verified by
-        <strong>70/70 automated Vitest tests</strong> + GitHub Actions CI, RentReady AI is ready to
-        graduate straight into live production. During the December 6–16 Enhancement Sprint, Team
-        The Nerds will add AppLink OTP verification, finalize production operator approval, and
-        onboard 5–10 Dhaka landlords into a 60-day commercial pilot (৳350/mo Pro tier, ~74%
-        projected gross margin).
+        strictly typed TypeScript modular monolith verified by <strong>78/78 automated Vitest
+        tests</strong>, <strong>0 production audit vulnerabilities</strong>, and <strong>17/17 live
+        production probes</strong>, RentReady AI runs end-to-end at <strong>$0/month</strong>.
+        During the Dec 6–16 Enhancement Sprint, Team The Nerds will add AppLink OTP, finalize live
+        operator approval, and onboard 5–10 Dhaka landlords into a 60-day pilot (৳350/mo Pro tier,
+        ~74% projected gross margin).
       </p>
 
       <div class="page-footer">
@@ -575,14 +575,15 @@
       </p>
 
       <h3>The 9-Step Human-in-the-Loop Bangla Voice Pipeline</h3>
-      <div class="flow-box">1. Mic Capture (MediaRecorder, 30s cap, 5 MB limit + magic-byte check) OR Bangla/Banglish Text
+      <div class="flow-box">1. Mic Capture (MediaRecorder, 250ms timeslice, 30s cap, 5 MB + magic-byte check) OR Text
 2. In-Memory Bangla ASR (Gemini Multimodal Audio + landlord-scoped unit/tenant vocab hints)
 3. Editable Transcript UI (Landlord reviews or corrects any misheard name or Taka amount)
 4. Structured JSON Extraction (Gemini API: temperature=0, 4-model failover + safe 5xx fallback)
 5. Strict Zod v4 Validation (Rejects negative amounts, malformed JSON, or invalid contracts)
-6. Deterministic DB Entity Resolution (Normalizes "Flat/ফ্ল্যাট/ভাই"; resolves use_full_due in DB)
-   └─ If 2 tenants named "Rahim" exist → returns `needs_clarification` radio-button picker
-7. Human-Readable Confirmation Card (Shows Tenant, Unit, BDT, Remaining Due / Editable SMS)
+6. Deterministic DB Resolution &amp; Warning Check (Normalizes "Flat/ফ্ল্যাট/ভাই" + Bangla digits)
+   └─ Multiple ("Rahim") or close-match ("4K"→"4A") → `needs_clarification` picker (NEVER guesses)
+   └─ Pre-confirmation check flags duplicate TrxID, 48h duplicate payment &amp; amount mismatches
+7. Human-Readable Confirmation Card (Tenant, Unit, BDT, Full Due badge, Warnings / Editable SMS)
 8. Deterministic Backend Execution (Idempotent PostgreSQL RPC or Confirmed AppLink SMS)
 9. Append-Only Audit Trail (`voice_sessions` → `voice_actions` → `audit_logs` / `notification_logs`)</div>
 
@@ -611,22 +612,23 @@
       <h3>Production-Grade Operations (Touch UI + Voice Parity)</h3>
       <ul>
         <li>
-          <strong>TallyKhata-Style Dashboard:</strong> Warm Bangla greeting, <code>Asia/Dhaka</code>
-          month badge, 4-button Quick Actions strip, animated Monthly Collection Progress Bar, 6
-          DB-computed KPI cards, and overdue tenant cards with <strong>1-tap Call</strong> &amp;
-          <strong>1-tap SMS Reminder</strong>.
+          <strong>Digital Receipts &amp; Payment Reconciliation:</strong> Every payment generates a
+          downloadable/printable bilingual receipt (<code>RR-YYYYMM-XXXXXX</code>) with TrxID,
+          reversal watermark, and 1-tap <strong>AppLink SMS</strong> or <strong>WhatsApp</strong>
+          share. Pre-confirmation guards (<code>POST /api/payments/check</code>) and a batch
+          <strong>TrxID Reconciliation</strong> matcher flag duplicates and mismatches automatically.
         </li>
         <li>
-          <strong>Immutable Ledger &amp; Bottom Sheets:</strong> 1-click idempotent monthly bill
-          generation, partial/full FIFO payment allocation, in-app Payment Reversal sheet (with
-          mandatory reason), and automatic post-payment SMS Receipt prompt.
+          <strong>Per-Building Monthly Owner Reports &amp; Utility Controls:</strong> Export
+          print-ready <strong>A4 PDF</strong> or formula-safe <strong>CSV</strong> reports per
+          building (<code>GET /api/reports/monthly</code>) showing reporting period, collections,
+          dues, expenses, occupancy %, net income, and unit rent roll—plus live utility charge edits
+          (<code>PATCH /api/obligations/:id/utility</code>).
         </li>
         <li>
-          <strong>WCAG 2.2 AA Accessible Customer Experience:</strong> Human-readable Bangla/English
-          voice cards (<code>VoiceConfirmationCard</code> &amp; <code>VoiceAnswerCard</code>),
-          focus-safe modals, Owner Profile Settings (<code>GET/PATCH /api/profile</code>), global
-          <code>Toast</code> feedback, localized <code>toFriendlyError</code> handling, and zero
-          raw JSON or hackathon/demo text anywhere in the UI.
+          <strong>WCAG 2.2 AA Bilingual Customer Experience:</strong> TallyKhata-style dashboard,
+          Owner Profile Settings (<code>GET/PATCH /api/profile</code>), focus-safe modals, localized
+          <code>toFriendlyError</code> guidance, and zero raw JSON or demo text in the UI.
         </li>
       </ul>
 
@@ -697,16 +699,16 @@
 
           <!-- Bottom Right: Relay -> AppLink -->
           <line x1="336" y1="124" x2="386" y2="150" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
-          <rect x="390" y="124" width="136" height="50" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4" />
-          <text x="458" y="140" text-anchor="middle" font-size="9.2" font-weight="700" fill="#92400e">Hardened AppLink Relay</text>
-          <text x="458" y="152" text-anchor="middle" font-size="8.0" fill="#475569">Docker Node 22 + Hono</text>
-          <text x="458" y="164" text-anchor="middle" font-size="7.8" fill="#92400e">HMAC + Nonce + 10m Cron</text>
+          <rect x="390" y="124" width="144" height="50" rx="8" fill="#fffbeb" stroke="#d97706" stroke-width="1.4" />
+          <text x="462" y="139" text-anchor="middle" font-size="9.0" font-weight="700" fill="#92400e">Render + Fixie Relay</text>
+          <text x="462" y="151" text-anchor="middle" font-size="7.8" fill="#475569">HMAC + Nonce + 10m Cron</text>
+          <text x="462" y="163" text-anchor="middle" font-size="7.6" fill="#92400e">52.87.82.133 / 52.5.155.132</text>
 
-          <line x1="526" y1="149" x2="554" y2="149" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow)" />
-          <rect x="558" y="124" width="116" height="50" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
-          <text x="616" y="141" text-anchor="middle" font-size="9.5" font-weight="700" fill="#064e3b">Banglalink</text>
-          <text x="616" y="154" text-anchor="middle" font-size="9.2" font-weight="700" fill="#047857">AppLink SMS</text>
-          <text x="616" y="166" text-anchor="middle" font-size="7.8" fill="#334155">APP_019181 • S1000</text>
+          <line x1="534" y1="149" x2="556" y2="149" stroke="#d97706" stroke-width="1.6" marker-end="url(#arrow)" />
+          <rect x="560" y="124" width="114" height="50" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.6" />
+          <text x="617" y="141" text-anchor="middle" font-size="9.5" font-weight="700" fill="#064e3b">Banglalink</text>
+          <text x="617" y="154" text-anchor="middle" font-size="9.2" font-weight="700" fill="#047857">AppLink SMS</text>
+          <text x="617" y="166" text-anchor="middle" font-size="7.8" fill="#334155">APP_019181 • S1000</text>
         </svg>
       </div>
 
@@ -757,11 +759,11 @@
       <h3>Automated Quality Verification (GitHub Actions CI)</h3>
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
-        builds (no prod source maps), and <strong>70/70 automated Vitest tests</strong> verifying
-        integer money math, 19/19 RLS &amp; composite FK invariants, ambiguous voice rejection,
-        Gemini failover &amp; <code>use_full_due</code>, WCAG 2.2 AA &amp; modal focus stability,
-        HMAC+nonce replay guards, relay keep-warm, and HTTP 200 AppLink errors
-        (<code>E1303</code>/<code>E1313</code>).
+        builds, and <strong>78/78 automated Vitest tests</strong> (plus <code>pnpm audit --prod</code>
+        = 0 vulns) verifying integer money math, 19/19 RLS &amp; composite FKs, duplicate/mismatch
+        reconciliation, Monthly Owner Report math, XSS-safe receipts &amp; CSV formula neutralization,
+        ambiguous/close-match voice resolution, Gemini 3.x failover, HMAC+nonce+Fixie proxy guards,
+        and HTTP 200 AppLink errors (<code>E1303</code>/<code>E1313</code>).
       </p>
 
       <div class="card-warn">
@@ -769,14 +771,13 @@
         <p style="margin-bottom: 0">
           In full compliance with AppQuest 2.0 rules, Team <strong>The Nerds</strong> discloses:
           (1) <strong>Runtime AI:</strong> Google Gemini API (<code>gemini-3.5-flash-lite</code>
-          with pinned failover to <code>gemini-3.1-flash-lite</code>,
-          <code>gemini-flash-lite-latest</code>, and <code>gemini-3.8-flash</code> via
-          <code>x-goog-api-key</code> header) for in-memory Bangla ASR and structured JSON
-          extraction; (2) <strong>AI Development Assistants:</strong> Google Antigravity and
-          OpenCode CLI; and (3) <strong>Open-Source Stack:</strong> React 19, TypeScript, Vite 6,
-          Tailwind CSS v4, Hono, Zod v4, Vitest, Supabase JS, and
-          <code>hSenidMobileCPaaS/Applink-as-a-Skill</code>. Build testing uses synthetic test data
-          only (<code>pnpm seed:demo</code>).
+          with failover to <code>gemini-3.1-flash-lite</code>, <code>gemini-flash-lite-latest</code>,
+          <code>gemini-3.8-flash</code> via <code>x-goog-api-key</code> header) for in-memory
+          Bangla ASR &amp; Zod JSON extraction; (2) <strong>AI Assistants:</strong> Google
+          Antigravity &amp; OpenCode CLI; (3) <strong>Open-Source &amp; Cloud:</strong> React 19,
+          TypeScript, Vite 6, Tailwind v4, Hono, <code>undici</code>, Zod v4, Vitest, Supabase,
+          Cloudflare Workers, Render + Fixie, and <code>hSenidMobileCPaaS/Applink-as-a-Skill</code>.
+          Build testing uses test data only.
         </p>
       </div>
 
@@ -831,29 +832,29 @@
         </tbody>
       </table>
 
-      <h3>2. Solving the Cloudflare-to-AppLink Static-IP Blocker (<code>E1303</code>)</h3>
+      <h3>2. Solving the Cloudflare &amp; Render Static-IP Blocker (<code>E1303</code>) at $0/mo</h3>
       <p>
-        Official AppLink authentication requires every API <code>POST</code> (for
-        <code>APP_019181</code>) to originate from whitelisted server IPs (unprovisioned IPs return
-        <code>E1303</code>). Because Cloudflare Workers operate over rotating Anycast egress IPs,
-        direct Worker-to-AppLink calls fail in production. We engineered a hardened, container-portable
-        relay (<strong>$0</strong> on Render Singapore free tier with automated 10-minute Cloudflare
-        Worker Cron keep-warm, or <strong>$4/mo</strong> on a dedicated DigitalOcean Static-IPv4
-        droplet):
+        Official AppLink authentication for <code>APP_019181</code> requires individual static IPv4
+        addresses (rejecting both Cloudflare Workers' Anycast IPs and Render's shared <code>/24</code>
+        blocks with <code>E1303</code>). We engineered a hardened, container-portable relay running
+        at <strong>$0/month (no credit card)</strong> on <strong>Render Free + Fixie Free Static-IP
+        Proxy</strong> (with turnkey VPS portability via <code>install-vm.sh</code> at commercial
+        scale):
       </p>
       <ul>
         <li>
           <code>apps/api</code> signs each confirmed SMS payload using Web Crypto
           <strong>HMAC-SHA256</strong> over <code>{timestampSec}.{nonce}.{rawBody}</code> over
-          strictly enforced HTTPS (30s timeout + 10-min Cron <code>/health</code> warm-up).
+          enforced HTTPS, while a 10-minute Cloudflare Cron trigger keeps the Render relay warm.
         </li>
         <li>
-          <code>services/applink-relay</code> (non-root Dockerized Node 22 / Hono container)
-          verifies the signature with <code>crypto.timingSafeEqual</code>, single-use nonce cache,
-          and a <code>&lt;= 60s</code> replay guard, enforces a hardcoded SSRF allowlist strictly to
-          <code>https://api.applink.com.bd/sms/send</code>, injects server-side
-          <code>applicationId</code> + <code>password</code> (never logged or returned), and
-          forwards sanitized responses.
+          <code>services/applink-relay</code> (non-root Dockerized Node 22 / Hono) verifies
+          <code>crypto.timingSafeEqual</code> HMAC + single-use nonce + <code>&lt;= 60s</code>
+          replay window, restricts upstream strictly to
+          <code>https://api.applink.com.bd/sms/send</code> (zero SSRF), injects server-side
+          credentials, and routes outbound HTTPS via <code>undici</code> <code>ProxyAgent</code>
+          through Fixie's 2 single static IPv4s (<code>52.87.82.133</code>,
+          <code>52.5.155.132</code>).
         </li>
       </ul>
 
@@ -1027,16 +1028,16 @@
 
       <div class="grid-3">
         <div class="card-accent">
-          <p class="kpi-num">70 / 70</p>
-          <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; UX Tests Passing</p>
+          <p class="kpi-num">78 / 78</p>
+          <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; Export Tests Passing</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">19 / 19</p>
-          <p class="kpi-label">PostgreSQL Tables Protected by RLS &amp; Composite FKs</p>
+          <p class="kpi-num">17 / 17</p>
+          <p class="kpi-label">Live Production Endpoint, Header &amp; Auth Probes Passing</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">$0–$4/mo</p>
-          <p class="kpi-label">Full Prod Stack (CF + Supabase + Gemini + Render/DO Relay)</p>
+          <p class="kpi-num">$0 / mo</p>
+          <p class="kpi-label">Full Live Stack (CF + Supabase + Gemini + Render/Fixie)</p>
         </div>
       </div>
 
@@ -1045,7 +1046,7 @@
         <div class="placeholder-box">
           <strong>[INSERT SCREENSHOT 1]</strong><br /><br />
           RentReady AI <strong>SMS Delivery &amp; Audit Trail</strong> tab showing live<br />
-          <code>statusCode: "S1000"</code> + <code>requestId</code> + Bangla Confirmation Card
+          <code>statusCode: "S1000"</code> + <code>requestId</code> + Digital Receipt &amp; Owner Report
         </div>
         <div class="placeholder-box">
           <strong>[INSERT SCREENSHOT 2]</strong><br /><br />
@@ -1056,14 +1057,14 @@
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
       <div class="flow-box">✓ packages/shared   (24 tests) — Exact BigInt paisa math, BD phone normalization, 19/19 RLS +
-                                 composite FK migrations, CSP/HSTS, WCAG 2.2 AA &amp; Modal focus gates
-✓ services/relay    ( 8 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 check,
-                                 HTTP 200 E1303/E1313 parsing, zero password leakage in responses
-✓ apps/api          (29 tests) — Fail-closed 401 JWT, CSP/CORS/rate-limits, magic-byte audio check,
-                                 PGRST201 fallback, ambiguous "Rahim" -> needs_clarification,
-                                 vocab-hinted ASR, use_full_due, 4-model failover &amp; relay keep-warm
-✓ apps/web          ( 9 tests) — 100% bn/en i18n parity, ZERO hackathon/demo UI copy CI guard,
-                                 localized toFriendlyError (429/E1303/auth) + Vite code-split build</div>
+                                 composite FK migrations, CSP/HSTS, WCAG 2.2 AA &amp; Zod schemas
+✓ services/relay    ( 9 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 check,
+                                 HTTP 200 E1303/E1313 parsing, FIXIE_URL credential redaction
+✓ apps/api          (33 tests) — Fail-closed 401 JWT, CSP/CORS/rate-limits, magic-byte audio check,
+                                 ambiguous/close-match (4K→4A) resolver, Gemini 3.x failover + 5xx
+                                 fallback, duplicate/mismatch check &amp; Monthly Owner Report math
+✓ apps/web          (12 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic errors,
+                                 TrxID reconciliation, XSS-safe receipts &amp; formula-safe CSV export</div>
 
       <div class="grid-2" style="margin-top: 8px">
         <div class="card">

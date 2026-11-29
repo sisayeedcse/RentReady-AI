@@ -1,8 +1,13 @@
 # RentReady AI — Local Setup & Production Deployment Guide
 
+**Last Updated:** 2026-11-29  
+**Live Production URL:** `https://rentready-ai.thenerds.workers.dev`  
+**Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com`
+
 This guide covers:
 1. **Running 100% locally on Windows** (before deploying anything to the cloud).
-2. **Deploying securely to production** on **Supabase + Cloudflare Workers Static Assets + DigitalOcean Static-IPv4 Relay (behind Caddy HTTPS) + Banglalink AppLink**.
+2. **Deploying the \$0/month production stack** on **Cloudflare Workers Static Assets + Supabase + Google Gemini API + Render Free Docker Relay + Fixie Free Static-IP Proxy + Banglalink AppLink**.
+3. **Optional dedicated VPS deployment** (`services/applink-relay/scripts/install-vm.sh`) for commercial scaling on DigitalOcean / Azure / GCP / local BDIX VPS.
 
 ---
 
@@ -10,16 +15,16 @@ This guide covers:
 
 ### 1. Supabase Database Setup
 1. Create a project at `https://supabase.com/dashboard` (Region: Singapore `ap-southeast-1`).
-2. Open **SQL Editor** and run all 5 migrations in exact sequential order:
+2. Open **SQL Editor** and run all **5 sequential migrations** in exact order:
    - `supabase/migrations/20261122000001_initial_schema.sql`
    - `supabase/migrations/20261122000002_views_and_rpcs.sql`
    - `supabase/migrations/20261122000003_rls_policies.sql`
    - `supabase/migrations/20261124000004_security_hardening.sql`
    - `supabase/migrations/20261125000005_drop_duplicate_single_fks.sql`
 3. Under **Authentication → Providers → Email**:
-   - Keep **"Confirm email" ENABLED** in production. (You may temporarily disable it only in a dedicated local/staging test project.)
-   - Set **Minimum password length** to **8** under **Authentication → Providers → Email / Password Settings**.
-   - Configure **Site URL** and **Redirect URLs** to your deployed `https://...` origin so password reset links work securely.
+   - For **commercial production** (with custom SMTP such as Resend): keep **Confirm email ENABLED**.
+   - For **hackathon testing / staging** (avoiding Supabase Free Tier's 2–4 emails/hour default SMTP cap): toggle **Confirm email OFF** or attach a custom SMTP provider.
+   - Set **Minimum password length** to **8**, and set **Site URL** + **Redirect URLs** to your deployed `https://...` origin.
 4. Copy **Project URL** and **anon public key** from **Project Settings → API**. Never use `service_role` in user-facing routes.
 
 ### 2. Generate a Strong 32-Byte Shared Relay Secret (PowerShell)
@@ -40,6 +45,7 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    GEMINI_API_KEY=AIzaSy...
    GEMINI_MODEL=gemini-3.5-flash-lite
    APPLINK_RELAY_URL=http://127.0.0.1:8788
+   ALLOW_INSECURE_LOCAL_RELAY=true
    RELAY_SHARED_SECRET=<your-64-char-hex-secret>
    ALLOWED_ORIGINS=http://localhost:5173
    ```
@@ -48,74 +54,78 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    PORT=8788
    RELAY_HOST=0.0.0.0
    RELAY_SHARED_SECRET=<same-64-char-hex-secret>
-   APPLINK_APPLICATION_ID=APP_XXXXXX
-   APPLINK_PASSWORD=your-applink-password
+   APPLINK_APPLICATION_ID=APP_019181
+   APPLINK_PASSWORD=<your-applink-api-key>
+   # Optional static-IP outbound proxy (Fixie Free Tier):
+   # FIXIE_URL=http://fixie:<token>@<host>.usefixie.com:80
    ```
 
 ### 4. Start All 3 Local Services (3 PowerShell Terminals)
-From `d:\Softwares\AppQuest\RentReady AI`:
 - **Terminal 1 (Local AppLink Relay — port 8788):** `pnpm dev:relay`
 - **Terminal 2 (Cloudflare Worker API — port 8787):** `pnpm dev:api`
 - **Terminal 3 (React Bangla/English SPA — port 5173):** `pnpm dev:web`
 
 Open **`http://localhost:5173`**.
 
-*(Note: When running the relay locally, live AppLink calls only succeed if your current public IPv4 is whitelisted in AppLink — otherwise AppLink returns `E1303`, which RentReady AI catches and logs in `notification_logs`. For live SMS, deploy the hardened HTTPS relay in Part B.)*
-
 ---
 
-## Part B: Hardened Production Deployment (HTTPS Relay + Cloudflare Workers)
+## Part B: Live \$0/Month Production Deployment (Currently Deployed)
 
-### 1. Provision a Static-IPv4 Ubuntu VPS (DigitalOcean Basic $4/mo, SGP1)
-1. Create an Ubuntu 24.04 LTS Droplet in **Singapore (`SGP1`)** with SSH key authentication (disable root password login).
-2. Copy the Droplet's **Public Static IPv4** and **whitelist that exact IPv4** in `user.applink.com.bd`.
-3. Point a DNS `A` record (e.g. `relay.yourdomain.com`) to the Droplet's Static IPv4 so Caddy can issue a free Let's Encrypt TLS certificate.
-4. SSH into the Droplet, lock the firewall to SSH + HTTPS/HTTP-ACME ONLY (never expose port 8788 publicly!), and run the Dockerized non-root relay behind Caddy:
-   ```bash
-   ssh root@<YOUR_DROPLET_IPV4>
-   apt update && apt install -y docker.io git ufw caddy
-   ufw default deny incoming
-   ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
+### 1. Deploy AppLink Relay on Render Free + Fixie Free Static-IP Proxy
+Because Banglalink AppLink requires individual static IPv4 whitelisting (CIDR `/24` ranges are not supported) and Cloudflare Workers use rotating Anycast IPs:
 
-   git clone <YOUR_GITHUB_REPO_URL> rentready-ai
-   cd rentready-ai
-   cp services/applink-relay/.env.example services/applink-relay/.env
-   chmod 600 services/applink-relay/.env
-   nano services/applink-relay/.env
-   # Fill in strong 64-char hex RELAY_SHARED_SECRET, APPLINK_APPLICATION_ID, APPLINK_PASSWORD
+1. **Provision 2 Fixed Single IPv4s via Fixie Free (\$0/mo, no credit card):**
+   - Sign up at `https://usefixie.com` on the **Free (`Tricycle`)** HTTP/HTTPS plan (500 req/mo, 100 MB/mo).
+   - Copy your **`FIXIE_URL`** and your **2 individual static outbound IPv4 addresses** (currently `52.87.82.133` and `52.5.155.132`).
+   - Whitelist those two individual IPv4 addresses for `APP_019181` with AppLink Dev Support (`devsupport@applink.com` / `support@applink.com.bd`).
+2. **Deploy Dockerized Relay on Render Free (`render.yaml`):**
+   - Connect your GitHub repo in Render Dashboard using the root `render.yaml` blueprint (Docker image built from `services/applink-relay/Dockerfile`, non-root `node` user, health check `/health`).
+   - Set environment variables in Render:
+     - `NODE_ENV=production`
+     - `RELAY_HOST=0.0.0.0`
+     - `APPLINK_APPLICATION_ID=APP_019181`
+     - `APPLINK_PASSWORD=<your-applink-api-key>`
+     - `RELAY_SHARED_SECRET=<same-64-char-hex-secret>`
+     - `FIXIE_URL=<your-fixie-proxy-url>`
+   - Verify startup logs display `outbound static-IP proxy: http://<host>.usefixie.com` (token is automatically redacted) and `GET https://rentready-applink-relay.onrender.com/health` returns `200 OK`.
 
-   docker build -f services/applink-relay/Dockerfile -t rentready-relay .
-   docker run -d --name rentready-relay --restart unless-stopped \
-     --env-file services/applink-relay/.env \
-     -p 127.0.0.1:8788:8788 rentready-relay
-   curl http://127.0.0.1:8788/health
-   ```
-5. Configure `/etc/caddy/Caddyfile` for automatic HTTPS termination:
-   ```caddy
-   relay.yourdomain.com {
-       reverse_proxy 127.0.0.1:8788
-   }
-   ```
-   Then reload Caddy: `systemctl reload caddy` and verify `curl https://relay.yourdomain.com/health`.
-
-*(Security Enforcement: `apps/api` rejects non-HTTPS remote relay URLs by default (`INSECURE_RELAY_URL`) so SMS payloads and phone numbers are always encrypted in transit.)*
-
-### 2. Deploy Cloudflare Worker (Static Assets + Hono API)
+### 2. Deploy Cloudflare Worker (Static Assets + Hono API + 10-Min Keep-Warm Cron)
 ```powershell
-pnpm build
+pnpm typecheck && pnpm test && pnpm build
 cd apps/api
 npx wrangler login
 npx wrangler secret put SUPABASE_URL
 npx wrangler secret put SUPABASE_ANON_KEY
 npx wrangler secret put GEMINI_API_KEY
-npx wrangler secret put APPLINK_RELAY_URL        # https://relay.yourdomain.com
+npx wrangler secret put APPLINK_RELAY_URL        # https://rentready-applink-relay.onrender.com
 npx wrangler secret put RELAY_SHARED_SECRET
 npx wrangler deploy
 ```
 
-### 3. Post-Deploy Production Hardening Checklist
+*(Security Enforcement: `apps/api` rejects non-HTTPS remote relay URLs by default with `INSECURE_RELAY_URL` so SMS payloads and phone numbers are always encrypted in transit.)*
+
+### 3. Verify Live Relay & AppLink Delivery (Manual Smoke Test)
+Never send real SMS inside automated CI tests. For manual verification against a whitelisted Banglalink test handset:
+```powershell
+$env:APPLINK_RELAY_URL="https://rentready-applink-relay.onrender.com"
+node scripts/test-applink-relay.mjs +88019XXXXXXXX
+```
+Expected result once AppLink whitelists the Fixie IPs: `statusCode: "S1000"` with a live `requestId`.
+
+---
+
+## Part C: Dedicated VPS Relay Option (For Commercial Scale)
+
+When graduating from hackathon free tiers to a dedicated VPS (DigitalOcean \$4/mo Droplet, Azure, GCP, or a local BDIX VPS with 1 static IPv4), run our hardened Ubuntu 24.04 installer on the VM:
+```bash
+curl -fsSL https://raw.githubusercontent.com/sisayeedcse/RentReady-AI/main/services/applink-relay/scripts/install-vm.sh | sudo bash
+```
+It installs Node 22, pnpm, locked-down `systemd` service bound to `127.0.0.1:8788`, and automatic Let's Encrypt HTTPS via Caddy (`https://<STATIC_IP>.nip.io`), then point `APPLINK_RELAY_URL` in Cloudflare Workers to that URL.
+
+---
+
+## Part D: Post-Deploy Security Hardening Checklist
 - Configure Cloudflare Dashboard **Security → WAF → Rate limiting rules** on `/api/voice/*` and `/api/notifications/send` for global multi-POP enforcement beyond per-isolate Worker limits.
-- Enable **Always Use HTTPS** and **Automatic HTTPS Rewrites** in Cloudflare SSL/TLS settings.
-- Confirm `apps/web/public/_headers` security headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy`) are present on the deployed origin.
-- Complete the operator support email / entity details inside `apps/web/src/features/legal/LegalPages.tsx` before onboarding external commercial users.
-- See [`docs/SECURITY_OPERATIONS.md`](./SECURITY_OPERATIONS.md) for incident response, monitoring, and backup drills.
+- Keep **Always Use HTTPS** and **Automatic HTTPS Rewrites** enabled in Cloudflare SSL/TLS settings.
+- Confirm `apps/web/public/_headers` security headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy: microphone=(self)`) are present on the deployed origin.
+- See [`docs/SECURITY_OPERATIONS.md`](./SECURITY_OPERATIONS.md) for incident response, monitoring, and backup procedures.

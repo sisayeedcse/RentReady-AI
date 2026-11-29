@@ -1,36 +1,34 @@
-# 15 — Testing & QA Automation Strategy
+# 15 — Testing & QA Automation Strategy (Verified Live Suite)
 
-**Last Updated:** 2026-11-22  
-**Epistemic Legend:** `[Official requirement]` | `[Verified technical fact]` | `[Recommendation]` | `[Assumption]` | `[Unknown]` | `[Unverified]`
+**Last Updated:** 2026-11-29  
+**Automated Suite Status:** **78 / 78 Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **17 / 17 Live Production Checks Passing**
 
 ---
 
 ## 1. Core Testing Principles
 
-1. **Zero Unverified Claims:** An agent may never claim a test passed unless the command actually ran and exited 0 `[Official requirement — User Control Rule]`.
-2. **Never Skip Tests to Save Tokens:** Every milestone must add or update automated tests covering its new logic before creating a Git checkpoint `[Recommendation]`.
-3. **Mock External Paid/Telco APIs in CI, Verify Live Once Manually:** Unit and CI integration tests must never send real AppLink SMS or burn OpenRouter/Groq quotas; live provider tests run in a controlled manual verification script `[Recommendation]`.
+1. **Zero Unverified Claims:** Every reported pass reflects an actual executed command exiting `0`.
+2. **Continuous Safety Coverage:** Every new route, financial calculation, export, and security gate ships with automated tests in GitHub Actions CI (`.github/workflows/ci.yml`).
+3. **Zero Live SMS in CI:** Automated unit/API tests mock Banglalink AppLink and Google Gemini; live AppLink smoke tests run strictly on demand via `scripts/test-applink-relay.mjs` against whitelisted test numbers only.
 
 ---
 
-## 2. Test Pyramid & Tooling
+## 2. Verified Test Breakdown (78 / 78 Passing)
 
-| Layer | Tool | What It Verifies | Runs In CI? |
-| :--- | :--- | :--- | :---: |
-| **Static Type & Lint** | `tsc --noEmit`, ESLint | Strict TypeScript, zero `any` in financial/API code | Yes (every push) |
-| **Unit Tests** | Vitest | Money helpers (`paisa` <-> BDT), Zod action contracts, fuzzy tenant/unit entity resolver, AppLink response parser (`S1000` vs `E1303`/`E1313` on HTTP 200), HMAC relay signing | Yes |
-| **Database & RLS Integration Tests** | Vitest + Local Supabase CLI | `record_payment_atomic` partial payments & overpayments, `reverse_payment_atomic` ledger balance restoration, idempotency key deduplication, **Landlord A vs Landlord B RLS isolation** | Yes |
-| **API Route Tests** | Vitest + Hono `app.request()` | Auth JWT enforcement, Zod 400 validation errors, rate limiting, voice confirmation flow | Yes |
-| **E2E Smoke Tests (Release B)** | Playwright | Login -> Add Property/Unit/Tenant -> Record Partial Payment -> Voice Text Fallback -> Confirmation Modal -> Dashboard KPI update | Release B |
+| Workspace Package | Test Files | Tests Passing | What Is Verified |
+| :--- | :---: | :---: | :--- |
+| **`packages/shared`** | 3 | **24 / 24** | Exact `BigInt` `paisa` <-> BDT conversion (zero float drift), `Asia/Dhaka` midnight boundary dates, BD phone normalization & Banglalink prefix checks, Zod v4 schemas (`use_full_due`, `UpdateProfileSchema`, `CheckPaymentWarningsSchema`, `UpdateObligationUtilitySchema`), 19/19 SQL migration RLS + composite FK + append-only invariants, CSP/HSTS/WCAG static security hygiene. |
+| **`services/applink-relay`** | 1 | **9 / 9** | `GET /health`, unsigned/expired (>60s)/replayed nonce 401 rejections, strict `statusCode === "S1000"` success check, HTTP `200 OK` with `E1303`/`E1313` parsed as failure (502), zero password leakage, 413 body limit, 429 rate limit, `FIXIE_URL` validation & credential redaction. |
+| **`apps/api`** | 4 | **33 / 33** | Fail-closed 401 JWT checks across all domain/voice/profile/report/reconciliation routes, CSP/HSTS/CORS (403)/rate-limit (429)/413 controls, audio binary magic-byte validation, `x-goog-api-key` header enforcement, `PGRST201` FK fallback, deterministic entity resolver (exact, ambiguous "Rahim", close-match `4K` → `4A`), vocab-hinted ASR prompt, Gemini 3.x failover & deterministic 5xx fallback, duplicate ref / 48h duplicate / overpayment / partial payment warnings, Monthly Owner Report integer-`paisa` math & leap-year date ranges. |
+| **`apps/web`** | 3 | **12 / 12** | 100% `bn`/`en` i18n key parity, zero hackathon/demo copy in UI dictionary, `toFriendlyError` translations (429, E1303, Supabase signup/email limits, microphone `NotFoundError`/`NotReadableError`/`voice_unsupported`), Dhaka date/currency formatters, statement TrxID reconciliation (`matched`/`amount_mismatch`/`duplicate_ref`/`unrecorded`), XSS escaping in printable receipts, and CSV formula-injection neutralization (`'=HYPERLINK`). |
 
 ---
 
-## 3. Mandatory Financial & Safety Test Cases (Release A)
+## 3. Live Production Verification Checklist (17 / 17 Passed)
 
-1. **Partial Payment Accuracy:** Obligation = `12,000 BDT` (`1200000 paisa`). Payment 1 = `7,500 BDT`. Verify `outstanding_paisa === 450000`. Payment 2 = `4,500 BDT`. Verify `outstanding_paisa === 0` and status = `paid`.
-2. **Idempotent Payment Retry:** Submit the same `idempotency_key` twice -> verify only 1 row in `payments` and balance is deducted once.
-3. **Immutable Reversal:** Reverse Payment 1 (`7,500 BDT`) -> verify original payment row still exists, reversal row exists with `-750000 paisa`, `outstanding_paisa` increases by `750000`, and `audit_logs` records both events.
-4. **Cross-Tenant RLS Leak Test:** Authenticated as Landlord B, attempt `SELECT`, `UPDATE`, `DELETE` on Landlord A's `properties`, `tenants`, `payments`, `notifications` -> verify 0 rows returned / permission denied.
-5. **Voice Safety Gate:** Verify `POST /api/voice/interpret` NEVER writes to `payments`, `expenses`, or `notifications` until `POST /api/voice/actions/:id/confirm` is called.
-6. **Ambiguous Entity Rejection:** Two tenants named `"Rahim"` in Units `2A` and `4B` -> voice command `"Rahim 5000 taka dise"` MUST return `status: "needs_clarification"` with both candidates, never auto-select one.
-7. **AppLink Error-on-200 Handling:** Mock HTTP `200 OK` with `{ "statusCode": "E1303", "statusDetail": "IP not provisioned" }` -> verify notification is marked `failed` (not `sent`) and exact error is logged in `notification_logs`.
+Verified live against `https://rentready-ai.thenerds.workers.dev` and `https://rentready-applink-relay.onrender.com`:
+- SPA root (`HTTP 200`), latest code-split bundle, `Permissions-Policy: microphone=(self)`, `HSTS` (`max-age=31536000`).
+- `/api/health` (`HTTP 200`), `CSP: default-src 'none'`, `X-Request-Id`.
+- Unauthenticated `401` on `/api/profile`, `/api/dashboard`, `/api/payments/check`, `/api/reports/monthly`, `/api/obligations/:id/utility`, `/api/voice/interpret`.
+- Cross-origin untrusted `Origin` rejected (`HTTP 403`).
+- Render + Fixie relay `/health` (`HTTP 200`), unsigned relay `POST` rejected (`HTTP 401`), Fixie static-IP tunnel confirmed (`1/500` request reaching `api.applink.com.bd` with live `requestId`).
