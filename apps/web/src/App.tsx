@@ -162,6 +162,9 @@ export function App() {
           setProfileName(res.data.full_name);
         }
         setProfilePhone(res.data?.phone_e164 ?? "");
+        if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
+          setLocale(res.data.preferred_lang);
+        }
       })
       .catch(() => {
         // Fallback silently to session.user.user_metadata.full_name
@@ -248,7 +251,26 @@ export function App() {
     }
   }
 
-  const toggleLocale = () => setLocale((prev) => (prev === "bn" ? "en" : "bn"));
+  const toggleLocale = () => {
+    const nextLocale: Locale = locale === "bn" ? "en" : "bn";
+    setLocale(nextLocale);
+    const activeToken = session?.access_token;
+    const candidateName = (
+      profileName ??
+      ((session?.user.user_metadata?.full_name as string | undefined) ?? "")
+    )
+      .replace(/\s*\(demo.*?\)\s*/gi, "")
+      .trim();
+    if (activeToken && candidateName.length >= 2) {
+      void apiFetch("/api/profile", activeToken, {
+        method: "PATCH",
+        body: JSON.stringify({
+          full_name: candidateName,
+          preferred_lang: nextLocale
+        })
+      }).catch(() => {});
+    }
+  };
 
   if (checkingAuth) {
     return (
@@ -923,6 +945,7 @@ export function App() {
             initialName={cleanUserName}
             initialPhone={profilePhone}
             onClose={() => setSettingsOpen(false)}
+            onToast={showToast}
             onSaved={(updated) => {
               setProfileName(updated.full_name);
               setProfilePhone(updated.phone_e164 ?? "");

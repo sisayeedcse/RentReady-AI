@@ -24,7 +24,8 @@ import {
 } from "../lib/supabase.js";
 import {
   detectPaymentWarnings,
-  type ExistingPaymentSnapshot
+  type ExistingPaymentSnapshot,
+  getMonthDateRange
 } from "../modules/finance/reconciliation.js";
 import {
   buildRentReminderSms,
@@ -77,6 +78,33 @@ export function createVoiceRoutes(
     maxRequests: options.voiceRateLimitMax ?? 30,
     windowMs: 15 * 60_000,
     keyBy: "user_or_ip"
+  });
+
+  // Voice Action & Transcript History (strictly RLS-scoped to landlord_id = auth.uid())
+  r.get("/actions", async (c) => {
+    const { data, error } = await runWithPgrst201Fallback(
+      () =>
+        c.var.supabase
+          .from("voice_actions")
+          .select(
+            "id, intent_name, status, extracted_payload, resolved_entities, executed_record_id, created_at, confirmed_at, voice_sessions(asr_provider, raw_transcript, edited_transcript)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(50),
+      () =>
+        c.var.supabase
+          .from("voice_actions")
+          .select(
+            "id, intent_name, status, extracted_payload, resolved_entities, executed_record_id, created_at, confirmed_at, voice_sessions!fk_voice_actions_session_landlord(asr_provider, raw_transcript, edited_transcript)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(50)
+    );
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_voice_actions", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data });
   });
 
   // Step 1-2: Audio -> Replaceable ASR (Google Gemini Native Audio) -> Text-only session
@@ -293,8 +321,88 @@ export function createVoiceRoutes(
         return c.json({ status: "unknown", intent: payload.intent, reason: payload.reason, model: modelUsed });
       }
       if (payload.intent === "get_property_summary" || payload.intent === "get_monthly_collection") {
-        const { data: summary } = await supabase.from("v_dashboard_summary").select("*").maybeSingle();
-        return c.json({ status: "answered", intent: payload.intent, data: summary, model: modelUsed });
+        const requestedMonth =
+          payload.intent === "get_monthly_collection" ? payload.billing_month : undefined;
+        const requestedPropQuery = payload.property_name_query;
+
+        if (!requestedMonth && !requestedPropQuery) {
+          const { data: summary } = await supabase.from("v_dashboard_summary").select("*").maybeSingle();
+          return c.json({ status: "answered", intent: payload.intent, data: summary, model: modelUsed });
+        }
+
+        let filterPropertyId: string | undefined;
+        if (requestedPropQuery) {
+          const resolvedProp = resolvePropertyEntity(properties, requestedPropQuery);
+          if (resolvedProp.status === "resolved") {
+            filterPropertyId = resolvedProp.match.property_id;
+          }
+        }
+
+        const monthYm = requestedMonth ?? getCurrentDhakaBillingMonth().slice(0, 7);
+        const { billingMonth, periodStart, periodEnd } = getMonthDateRange(monthYm);
+
+        const [unitsQ, oblsQ, expsQ, maintQ] = await Promise.all([
+          (() => {
+            let q = supabase.from("units").select("id, status, property_id");
+            if (filterPropertyId) q = q.eq("property_id", filterPropertyId);
+            return q;
+          })(),
+          (() => {
+            let q = supabase
+              .from("v_obligation_balances")
+              .select("amount_due_paisa, allocated_paisa, outstanding_paisa")
+              .eq("obligation_status", "open")
+              .eq("billing_month", billingMonth);
+            if (filterPropertyId) q = q.eq("property_id", filterPropertyId);
+            return q;
+          })(),
+          (() => {
+            let q = supabase
+              .from("expenses")
+              .select("amount_paisa")
+              .eq("is_void", false)
+              .gte("incurred_on", periodStart)
+              .lte("incurred_on", periodEnd);
+            if (filterPropertyId) q = q.eq("property_id", filterPropertyId);
+            return q;
+          })(),
+          (() => {
+            let q = supabase
+              .from("maintenance_requests")
+              .select("id")
+              .in("status", ["open", "in_progress"]);
+            if (filterPropertyId) q = q.eq("property_id", filterPropertyId);
+            return q;
+          })()
+        ]);
+
+        const unitsList = unitsQ.data ?? [];
+        const oblsList = oblsQ.data ?? [];
+        const expsList = expsQ.data ?? [];
+        const expected = oblsList.reduce((s, r) => s + Number(r.amount_due_paisa ?? 0), 0);
+        const collected = oblsList.reduce((s, r) => s + Number(r.allocated_paisa ?? 0), 0);
+        const outstanding = oblsList.reduce(
+          (s, r) => s + Math.max(0, Number(r.outstanding_paisa ?? 0)),
+          0
+        );
+        const monthlyExpenses = expsList.reduce((s, r) => s + Number(r.amount_paisa ?? 0), 0);
+
+        return c.json({
+          status: "answered",
+          intent: payload.intent,
+          data: {
+            total_units: unitsList.length,
+            occupied_units: unitsList.filter((u) => u.status === "occupied").length,
+            expected_rent_paisa: expected,
+            collected_rent_paisa: collected,
+            total_outstanding_paisa: outstanding,
+            monthly_expenses_paisa: monthlyExpenses,
+            net_operating_result_paisa: collected - monthlyExpenses,
+            open_maintenance_count: (maintQ.data ?? []).length,
+            billing_month: billingMonth
+          },
+          model: modelUsed
+        });
       }
       if (payload.intent === "get_outstanding_rent") {
         let q = supabase.from("v_obligation_balances").select("*").eq("obligation_status", "open").gt("outstanding_paisa", 0);
@@ -304,21 +412,52 @@ export function createVoiceRoutes(
         if (payload.tenant_name_query) {
           q = q.ilike("tenant_name", `%${escapeIlikePattern(payload.tenant_name_query)}%`);
         }
+        if (payload.property_name_query) {
+          q = q.ilike("property_name", `%${escapeIlikePattern(payload.property_name_query)}%`);
+        }
+        if (payload.billing_month) {
+          q = q.eq("billing_month", `${payload.billing_month}-01`);
+        }
         const { data } = await q.order("due_date", { ascending: true });
         return c.json({ status: "answered", intent: payload.intent, data: data ?? [], model: modelUsed });
       }
       if (payload.intent === "get_payment_history") {
         const resolved = resolveTenancyEntity(tenancies, payload);
-        if (resolved.status !== "resolved") {
-          return c.json({ status: "needs_clarification", intent: payload.intent, resolution: resolved });
+        if (resolved.status === "resolved") {
+          const { data } = await supabase
+            .from("payments")
+            .select("*")
+            .eq("tenancy_id", resolved.match.tenancy_id)
+            .order("paid_at", { ascending: false })
+            .limit(payload.limit);
+          return c.json({ status: "answered", intent: payload.intent, tenant: resolved.match, data: data ?? [], model: modelUsed });
         }
-        const { data } = await supabase
-          .from("payments")
-          .select("*")
-          .eq("tenancy_id", resolved.match.tenancy_id)
-          .order("paid_at", { ascending: false })
-          .limit(payload.limit);
-        return c.json({ status: "answered", intent: payload.intent, tenant: resolved.match, data: data ?? [] });
+        // Ambiguous or not found: persist a voice_actions clarification record so the user can pick a candidate safely
+        const { data: clarifyRow, error: cErr } = await supabase
+          .from("voice_actions")
+          .insert({
+            landlord_id: c.var.userId,
+            session_id: sessionId,
+            intent_name: payload.intent,
+            extracted_payload: payload,
+            resolved_entities: { resolution: resolved },
+            status: "needs_clarification"
+          })
+          .select("id")
+          .single();
+        if (cErr) {
+          const mapped = mapSafeDbError(cErr, "create_history_clarification", c.var.requestId);
+          return c.json({ error: mapped.message }, mapped.status);
+        }
+        return c.json({
+          action_id: clarifyRow.id,
+          status: "needs_clarification",
+          requires_confirmation: true,
+          intent: payload.intent,
+          extracted_payload: payload,
+          resolved_entities: { resolution: resolved },
+          model: modelUsed
+        });
       }
     }
 
@@ -330,7 +469,7 @@ export function createVoiceRoutes(
       const resolved = resolveTenancyEntity(tenancies, payload);
       if (resolved.status !== "resolved") {
         actionStatus = "needs_clarification";
-        if (resolved.status === "ambiguous" && resolved.candidates.length > 0 && payload.intent === "record_rent_payment") {
+        if (resolved.status === "ambiguous" && resolved.candidates.length > 0) {
           const candIds = resolved.candidates.map((cand) => cand.tenancy_id);
           const { data: candObls } = await supabase
             .from("v_obligation_balances")
@@ -350,6 +489,21 @@ export function createVoiceRoutes(
               ...resolved,
               candidates: resolved.candidates.map((cand) => {
                 const due = outstandingByTenancy.get(cand.tenancy_id) ?? 0;
+                if (payload.intent === "prepare_rent_reminder") {
+                  return {
+                    ...cand,
+                    total_outstanding_paisa: due,
+                    zero_balance: due === 0,
+                    is_banglalink: isBanglalinkPrefix(cand.tenant_phone),
+                    sms_preview: buildRentReminderSms({
+                      tenantName: cand.tenant_name,
+                      unitCode: cand.unit_code,
+                      outstandingPaisa: due,
+                      billingMonth: payload.billing_month ?? getCurrentDhakaBillingMonth().slice(0, 7),
+                      language: payload.language
+                    })
+                  };
+                }
                 const eff =
                   payload.amount_bdt !== undefined
                     ? bdtToPaisa(payload.amount_bdt)
@@ -438,6 +592,7 @@ export function createVoiceRoutes(
         resolvedEntities = {
           tenancy: resolved.match,
           total_outstanding_paisa: totalOutstanding,
+          zero_balance: totalOutstanding === 0,
           effective_amount_paisa: effectiveAmountPaisa,
           amount_source: amountSource,
           warnings: paymentWarnings,
@@ -545,7 +700,11 @@ export function createVoiceRoutes(
     let targetTenancy: TenancyCandidate | undefined;
     let targetPropertyId: string | undefined;
 
-    if (payload.intent === "record_rent_payment" || payload.intent === "prepare_rent_reminder") {
+    if (
+      payload.intent === "record_rent_payment" ||
+      payload.intent === "prepare_rent_reminder" ||
+      payload.intent === "get_payment_history"
+    ) {
       if (actionRow.status === "proposed") {
         targetTenancy = resolved.tenancy as TenancyCandidate | undefined;
       } else {
@@ -608,6 +767,30 @@ export function createVoiceRoutes(
       return c.json({ error: "Voice action is already being processed or has been finalized." }, 409);
     }
 
+    if (payload.intent === "get_payment_history" && targetTenancy) {
+      const { data: historyRows, error: hErr } = await supabase
+        .from("payments")
+        .select("*")
+        .eq("tenancy_id", targetTenancy.tenancy_id)
+        .order("paid_at", { ascending: false })
+        .limit(payload.limit);
+      if (hErr) {
+        await supabase.from("voice_actions").update({ status: "failed" }).eq("id", actionRow.id);
+        const mapped = mapSafeDbError(hErr, "voice_confirm_history", c.var.requestId);
+        return c.json({ error: mapped.message }, mapped.status);
+      }
+      await supabase
+        .from("voice_actions")
+        .update({ status: "executed" })
+        .eq("id", actionRow.id);
+      return c.json({
+        status: "answered",
+        intent: "get_payment_history",
+        tenant: targetTenancy,
+        data: historyRows ?? []
+      });
+    }
+
     if (payload.intent === "record_rent_payment" && targetTenancy) {
       let amountPaisa: number;
       if (payload.amount_bdt !== undefined) {
@@ -633,11 +816,24 @@ export function createVoiceRoutes(
         return c.json({ error: "Could not determine a valid rent amount for this tenancy." }, 400);
       }
 
+      let targetObligationId: string | null = null;
+      if (payload.billing_month) {
+        const { data: monthObl } = await supabase
+          .from("rent_obligations")
+          .select("id")
+          .eq("tenancy_id", targetTenancy.tenancy_id)
+          .eq("billing_month", `${payload.billing_month}-01`)
+          .eq("status", "open")
+          .maybeSingle();
+        targetObligationId = monthObl?.id ?? null;
+      }
+
       const { data: rpcRes, error: rpcErr } = await supabase.rpc("record_payment_atomic", {
         p_tenancy_id: targetTenancy.tenancy_id,
         p_amount_paisa: amountPaisa,
         p_payment_method: payload.payment_method,
         p_idempotency_key: body.data.idempotency_key,
+        p_obligation_id: targetObligationId,
         p_reference_no: payload.reference_no ?? null,
         p_notes: payload.notes ?? "Recorded via Bangla Voice Copilot",
         p_source: "voice"
@@ -668,11 +864,29 @@ export function createVoiceRoutes(
       if (existingExp) {
         exp = existingExp;
       } else {
+        let matchedUnitId: string | null = null;
+        if (payload.unit_code_query) {
+          const { data: propUnits } = await supabase
+            .from("units")
+            .select("id, unit_code")
+            .eq("property_id", targetPropertyId);
+          const normQuery = payload.unit_code_query
+            .trim()
+            .toLowerCase()
+            .replace(/^(flat|unit|ফ্ল্যাট|ইউনিট)\s*/i, "")
+            .replace(/[\s\-_]+/g, "");
+          const hit = (propUnits ?? []).find(
+            (u) => u.unit_code.trim().toLowerCase().replace(/[\s\-_]+/g, "") === normQuery
+          );
+          matchedUnitId = hit?.id ?? null;
+        }
+
         const { data: createdExp, error: expErr } = await supabase
           .from("expenses")
           .insert({
             landlord_id: c.var.userId,
             property_id: targetPropertyId,
+            unit_id: matchedUnitId,
             category_name: payload.category_query,
             amount_paisa: bdtToPaisa(payload.amount_bdt),
             incurred_on: payload.incurred_on ?? getCurrentDhakaDate(),
@@ -708,11 +922,40 @@ export function createVoiceRoutes(
     }
 
     if (payload.intent === "create_maintenance_request" && targetPropertyId) {
+      let matchedUnitId: string | null = null;
+      let matchedTenantId: string | null = null;
+      if (payload.unit_code_query) {
+        const { data: propUnits } = await supabase
+          .from("units")
+          .select("id, unit_code")
+          .eq("property_id", targetPropertyId);
+        const normQuery = payload.unit_code_query
+          .trim()
+          .toLowerCase()
+          .replace(/^(flat|unit|ফ্ল্যাট|ইউনিট)\s*/i, "")
+          .replace(/[\s\-_]+/g, "");
+        const hit = (propUnits ?? []).find(
+          (u) => u.unit_code.trim().toLowerCase().replace(/[\s\-_]+/g, "") === normQuery
+        );
+        if (hit) {
+          matchedUnitId = hit.id;
+          const { data: activeLease } = await supabase
+            .from("tenancies")
+            .select("tenant_id")
+            .eq("unit_id", hit.id)
+            .eq("status", "active")
+            .maybeSingle();
+          matchedTenantId = activeLease?.tenant_id ?? null;
+        }
+      }
+
       const { data: reqRow, error: mErr } = await supabase
         .from("maintenance_requests")
         .insert({
           landlord_id: c.var.userId,
           property_id: targetPropertyId,
+          unit_id: matchedUnitId,
+          tenant_id: matchedTenantId,
           title: payload.title,
           description: payload.description,
           priority: payload.priority
@@ -762,7 +1005,32 @@ export function createVoiceRoutes(
         return c.json({ error: "Tenant not found" }, 404);
       }
 
-      const smsText = body.data.edited_message ?? String(resolved.sms_preview ?? "").trim();
+      const candidateSmsPreview = (targetTenancy as unknown as { sms_preview?: string }).sms_preview;
+      let smsText =
+        body.data.edited_message ??
+        String(resolved.sms_preview ?? candidateSmsPreview ?? "").trim();
+
+      if (smsText.length < 5) {
+        // Deterministically build reminder text from live DB balance (handles disambiguated confirmations safely)
+        const { data: liveObls } = await supabase
+          .from("v_obligation_balances")
+          .select("outstanding_paisa")
+          .eq("tenancy_id", targetTenancy.tenancy_id)
+          .eq("obligation_status", "open")
+          .gt("outstanding_paisa", 0);
+        const liveDue = (liveObls ?? []).reduce(
+          (sum, row) => sum + Number(row.outstanding_paisa ?? 0),
+          0
+        );
+        smsText = buildRentReminderSms({
+          tenantName: tenantRow.full_name,
+          unitCode: targetTenancy.unit_code || "",
+          outstandingPaisa: liveDue,
+          billingMonth: payload.billing_month ?? getCurrentDhakaBillingMonth().slice(0, 7),
+          language: payload.language
+        });
+      }
+
       if (smsText.length < 5) {
         await supabase.from("voice_actions").update({ status: "failed" }).eq("id", actionRow.id);
         return c.json({ error: "SMS message body is empty or too short" }, 400);

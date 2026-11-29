@@ -4,7 +4,7 @@
 **Theme / Category:** Theme 4 — Frontier Technologies & Resilient Systems / Category 11: Agentic AI & Autonomous Systems (SDG 8, 9)  
 **Live Production URL:** `https://rentready-ai.thenerds.workers.dev`  
 **Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com` *(outbound via Fixie Static IPv4: `52.87.82.133`, `52.5.155.132`)*  
-**Status:** Production-Deployed (\$0/mo Full Stack) • **78/78 Automated Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **17/17 Live Production Checks Passed**
+**Status:** Production-Deployed (\$0/mo Full Stack) • **80/80 Automated Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **17/17 Live Production Checks Passed**
 
 ---
 
@@ -12,12 +12,13 @@
 
 **RentReady AI** is a Bangla-first, AI-assisted rental property operations SaaS for small residential landlords in Bangladesh (2–20 units). It replaces paper *khatas* and scattered bKash screenshots with:
 
-- **Deterministic Financial Ledger (PostgreSQL):** Integer minor units (`BIGINT *_paisa`, zero floats), full & partial FIFO payment allocations, utility/service charge adjustments (`PATCH /api/obligations/:id/utility`), immutable reversals, DB-computed outstanding balances (`security_invoker` views), composite cross-tenant foreign keys (5 sequential SQL migrations), 100% RLS isolation across all 19 tables, and append-only audit trails.
+- **Deterministic Financial Ledger (PostgreSQL):** Integer minor units (`BIGINT *_paisa`, zero floats), full & partial FIFO payment allocations, utility/service charge adjustments (`PATCH /api/obligations/:id/utility`), **Security Deposits lifecycle (`GET/POST/PATCH /api/deposits`)**, immutable payment reversals & expense soft-voiding (`PATCH /api/expenses/:id/void`), DB-computed outstanding balances (`security_invoker` views), composite cross-tenant foreign keys (5 sequential SQL migrations), 100% RLS isolation across all 19 tables, and append-only audit trails.
 - **Digital Receipts & Payment Reconciliation:** Downloadable/printable bilingual rent receipts (`RR-YYYYMM-XXXXXX`) with immutable ledger ID, payment reference/TrxID, and reversal watermark; 1-click **AppLink SMS** and **WhatsApp (`wa.me`)** sharing; deterministic pre-confirmation duplicate reference, 48-hour duplicate payment, and amount-mismatch warnings (`POST /api/payments/check`) across both manual forms and Voice Copilot; plus a batch **TrxID Statement Reconciliation** matcher.
 - **Monthly Owner Reports (Per-Building & Combined):** Database-computed per-building statements (`GET /api/reports/monthly?month=YYYY-MM&property_id=...`) with clear reporting period (`Asia/Dhaka`), collections, outstanding balances, expenses + category breakdown, occupancy %, net operating income, unit-by-unit rent roll, **Print/Save A4 PDF**, and **formula-safe CSV export**.
-- **Safe Bangla/Banglish Voice Copilot:** Cross-browser audio capture (`MediaRecorder`, `250ms` timeslice, 5 MB + binary magic-byte validation) → in-memory **Google Gemini Native Multimodal Audio ASR** with landlord-scoped unit/tenant vocabulary hints (zero audio stored) → editable Bangla transcript (with direct text fallback) → pinned **Google Gemini** structured JSON extraction (`x-goog-api-key` header) with `use_full_due` DB-derived balances and deterministic 5xx fallback → strict Zod v4 validation → deterministic entity resolution (including close-match disambiguation, never auto-guessing) → **explicit human confirmation** before any write or SMS.
+- **Full Property, Lease & Maintenance Operations:** Full edit & archive flows for properties/units/tenants, lease move-out workflow (`PATCH /api/tenancies/:id/end`), maintenance ticket status transitions (`open`/`in_progress`/`resolved`/`closed`), append-only repair notes/updates timeline (`GET /api/maintenance/notes`, `POST /api/maintenance/:id/notes`), and linked repair expense tracking (`maintenance_request_id`).
+- **Safe Bangla/Banglish Voice Copilot:** Cross-browser audio capture (`MediaRecorder`, `250ms` timeslice, 5 MB + binary magic-byte validation) → in-memory **Google Gemini Native Multimodal Audio ASR** with landlord-scoped unit/tenant vocabulary hints (zero audio stored) → editable Bangla transcript (with direct text fallback) → pinned **Google Gemini** structured JSON extraction (`x-goog-api-key` header) with `use_full_due` DB-derived balances and deterministic 5xx fallback → strict Zod v4 validation → deterministic entity resolution (including close-match & disambiguated reminder/payment-history confirmation, never auto-guessing) → **explicit human confirmation** before any write or SMS → searchable **Voice History** log (`GET /api/voice/actions`).
 - **Banglalink AppLink SMS Integration (`APP_019181`):** Confirmed payment receipts and overdue rent reminders sent via `https://api.applink.com.bd/sms/send` through an HMAC-SHA256 + single-use nonce replay-protected Dockerized Node 22 / Hono relay deployed on **Render Free** with **Fixie Free** static-IP outbound proxy (`52.87.82.133`, `52.5.155.132`) and automated 10-minute Cloudflare Worker keep-warm Cron trigger, with strict `statusCode === "S1000"` parsing and `requestId` audit logging.
-- **Owner Profile & Bilingual UX:** Full Bangla (`bn`) / English (`en`) UI with 100% key parity, WCAG 2.2 AA accessibility, and Owner Profile Settings (`GET/PATCH /api/profile`).
+- **Owner Profile, PDPA Privacy & Bilingual UX:** Full Bangla (`bn`) / English (`en`) UI with 100% key parity, synced `preferred_lang`, WCAG 2.2 AA accessibility, Owner Profile Settings (`GET/PATCH /api/profile`), bilingual PDPA Legal Policies, and self-service **PDPA JSON Data Export** (`GET /api/account/export`).
 
 ---
 
@@ -39,7 +40,7 @@ docs/                  # Deployment runbook, security operations, planning specs
 ```bash
 pnpm install
 pnpm typecheck   # Strict tsc --noEmit across all 4 workspace packages
-pnpm test        # 78/78 Vitest tests (shared 24, applink-relay 9, api 33, web 12)
+pnpm test        # 80/80 Vitest tests (shared 26, applink-relay 9, api 33, web 12)
 pnpm build       # Production Vite code-split SPA + Worker typecheck
 pnpm audit --prod
 ```

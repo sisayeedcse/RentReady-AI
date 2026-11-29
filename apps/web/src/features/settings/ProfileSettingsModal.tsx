@@ -1,4 +1,5 @@
-import { Mail, Phone, Settings, User } from "lucide-react";
+import { getDhakaDateString } from "@rentready/shared/date";
+import { Download, Mail, Phone, Settings, ShieldCheck, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/Button";
 import { Field, Input } from "../../components/ui/Input";
@@ -8,6 +9,7 @@ import { apiFetch } from "../../lib/api";
 import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
+import { downloadTextFile } from "../finance/receiptExport";
 
 export interface ProfileData {
   full_name: string;
@@ -23,7 +25,8 @@ export function ProfileSettingsModal({
   initialName,
   initialPhone,
   onClose,
-  onSaved
+  onSaved,
+  onToast
 }: {
   open: boolean;
   accessToken: string;
@@ -33,10 +36,12 @@ export function ProfileSettingsModal({
   initialPhone: string;
   onClose: () => void;
   onSaved: (profile: ProfileData) => void;
+  onToast?: (msg: string) => void;
 }) {
   const [fullName, setFullName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
   const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,6 +86,25 @@ export function ProfileSettingsModal({
       setError(toFriendlyError(err, locale));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleExportAccountData() {
+    setExporting(true);
+    setError(null);
+    try {
+      const payload = await apiFetch<Record<string, unknown>>("/api/account/export", accessToken);
+      const filename = `RentReady-Account-Export-${getDhakaDateString()}.json`;
+      downloadTextFile(filename, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
+      onToast?.(
+        locale === "bn"
+          ? "আপনার সম্পূর্ণ অ্যাকাউন্ট ডেটা (JSON) ডাউনলোড হয়েছে!"
+          : "Your complete account data export (JSON) has been downloaded!"
+      );
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -170,6 +194,34 @@ export function ProfileSettingsModal({
           </Button>
         </div>
       </form>
+
+      <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
+        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-rail)] p-3.5">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#046c4e]" aria-hidden="true" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <div>
+              <p className="text-xs font-bold text-[var(--ink-primary)]">
+                {locale === "bn" ? "তথ্য সুরক্ষা ও ডেটা এক্সপোর্ট (PDPA)" : "Data Portability & Privacy (PDPA)"}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                {locale === "bn"
+                  ? "আপনার সব বাড়ি, ভাড়াটিয়া, বিল, পেমেন্ট, জামানত, খরচ ও অডিট রেকর্ডের সম্পূর্ণ JSON কপি যেকোনো সময় ডাউনলোড করতে পারেন। স্থায়ী অ্যাকাউন্ট বন্ধের অনুরোধের জন্য আমাদের সাপোর্টে যোগাযোগ করুন (আর্থিক অডিট আইন অনুযায়ী লেজার রেকর্ড সংরক্ষিত থাকে)।"
+                  : "Download a complete JSON archive of all your properties, tenants, bills, payments, deposits, expenses, and audit records anytime. For permanent account closure requests, contact support (immutable financial audit records are retained per statutory rules)."}
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={exporting}
+              onClick={() => void handleExportAccountData()}
+            >
+              {!exporting && <Download className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />}
+              {locale === "bn" ? "আমার সব ডেটা এক্সপোর্ট করুন (JSON)" : "Export All My Data (JSON)"}
+            </Button>
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 }

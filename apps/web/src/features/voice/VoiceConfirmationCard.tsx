@@ -43,6 +43,7 @@ export interface VoiceActionResult {
       detail_bn: string;
     }>;
     is_banglalink?: boolean;
+    zero_balance?: boolean;
     sms_preview?: string | null;
     resolution?: {
       status: string;
@@ -56,6 +57,9 @@ export interface VoiceActionResult {
         total_outstanding_paisa?: number;
         effective_amount_paisa?: number;
         amount_source?: "explicit" | "full_outstanding" | "monthly_rent";
+        zero_balance?: boolean;
+        is_banglalink?: boolean;
+        sms_preview?: string | null;
       }>;
     };
   };
@@ -105,6 +109,15 @@ function getFriendlyIntentMeta(
             ? "নিশ্চিত করলে Banglalink AppLink দিয়ে SMS পাঠানো হবে"
             : "Confirming will dispatch this SMS via Banglalink AppLink",
         icon: <Send className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+      };
+    case "get_payment_history":
+      return {
+        title: locale === "bn" ? "ভাড়াটিয়ার পেমেন্ট ইতিহাস দেখুন" : "View Tenant Payment History",
+        subtitle:
+          locale === "bn"
+            ? "সঠিক ভাড়াটিয়া বেছে নিয়ে ইতিহাস দেখুন"
+            : "Select the exact tenant to load payment history",
+        icon: <Receipt className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
       };
     default:
       return {
@@ -446,9 +459,28 @@ export function VoiceConfirmationCard({
                     <dt className="text-[var(--ink-muted)]">
                       {locale === "bn" ? "বর্তমান বকেয়া" : "Current Due"}
                     </dt>
-                    <dd className="tabular-nums font-bold text-amber-800">
+                    <dd
+                      className={`tabular-nums font-bold ${
+                        currentDue > 0 ? "text-amber-800" : "text-[#046c4e]"
+                      }`}
+                    >
                       {formatBdt(currentDue, locale)}
                     </dd>
+                  </div>
+                )}
+                {(resolved.zero_balance || selectedCandidate?.zero_balance || currentDue === 0) && (
+                  <div className="py-2.5">
+                    <div
+                      role="alert"
+                      className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                    >
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {locale === "bn"
+                          ? "এই ভাড়াটিয়ার বর্তমানে কোনো বকেয়া ভাড়া নেই (৳0)। SMS পাঠানোর আগে বার্তাটি যাচাই করুন।"
+                          : "This tenant currently has ৳0 outstanding balance. Verify the message before sending an SMS reminder."}
+                      </span>
+                    </div>
                   </div>
                 )}
                 <div className="py-2.5">
@@ -520,7 +552,11 @@ export function VoiceConfirmationCard({
               onClick={onConfirm}
             >
               <Check className="h-3.5 w-3.5" aria-hidden="true" />
-              {t(locale, "confirmAction")}
+              {result.intent === "get_payment_history"
+                ? locale === "bn"
+                  ? "ইতিহাস দেখুন"
+                  : "View History"
+                : t(locale, "confirmAction")}
             </Button>
           )}
         </div>

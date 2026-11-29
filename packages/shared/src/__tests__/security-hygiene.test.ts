@@ -48,4 +48,21 @@ describe("Repository Security, Accessibility & Production Hygiene Gates", () => 
     expect(modalSrc).toContain("}, [open]);");
     expect(modalSrc).toContain("panelRef.current.contains(document.activeElement)");
   });
+
+  it("keeps VM install script pnpm version synced with root package.json and forbids service_role in API routes", () => {
+    const pkg = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")) as {
+      packageManager?: string;
+    };
+    const vmScript = readFileSync(
+      resolve(ROOT, "services/applink-relay/scripts/install-vm.sh"),
+      "utf8"
+    );
+    expect(pkg.packageManager).toBeTruthy();
+    expect(vmScript).toContain(pkg.packageManager!);
+
+    const domainSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/domain.ts"), "utf8");
+    const voiceSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/voice.ts"), "utf8");
+    expect(domainSrc).not.toContain("SERVICE_ROLE");
+    expect(voiceSrc).not.toContain("SERVICE_ROLE");
+  });
 });

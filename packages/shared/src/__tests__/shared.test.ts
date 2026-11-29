@@ -11,13 +11,20 @@ import {
 import { isBanglalinkPrefix, normalizeBdPhone, toApplinkAddress } from "../phone.js";
 import { requiresConfirmation, VoiceActionPayloadSchema } from "../schemas/actions.js";
 import {
+  AddMaintenanceNoteSchema,
   CheckPaymentWarningsSchema,
+  CreateDepositSchema,
   CreateExpenseRequestSchema,
+  EndTenancySchema,
   GenerateObligationsSchema,
   MAX_SAFE_AMOUNT_PAISA,
   RecordPaymentRequestSchema,
+  UpdateDepositSchema,
   UpdateObligationUtilitySchema,
-  UpdateProfileSchema
+  UpdateProfileSchema,
+  UpdatePropertySchema,
+  UpdateTenantSchema,
+  UpdateUnitSchema
 } from "../schemas/domain.js";
 
 describe("money helpers (exact integer paisa)", () => {
@@ -168,5 +175,76 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
 
     expect(GenerateObligationsSchema.safeParse({ billing_month: "2026-11" }).success).toBe(true);
     expect(GenerateObligationsSchema.safeParse({ billing_month: "invalid" }).success).toBe(false);
+  });
+
+  it("validates entity edit, move-out, deposits, and maintenance note schemas", () => {
+    expect(UpdatePropertySchema.safeParse({ name: "Green View", is_archived: false }).success).toBe(true);
+    expect(UpdatePropertySchema.safeParse({}).success).toBe(false);
+
+    expect(
+      UpdateUnitSchema.safeParse({
+        unit_code: "3B",
+        size_sqft: 1250,
+        default_rent_paisa: 1_500_000,
+        status: "maintenance"
+      }).success
+    ).toBe(true);
+    expect(UpdateUnitSchema.safeParse({ default_rent_paisa: 1250.5 }).success).toBe(false);
+    expect(UpdateUnitSchema.safeParse({}).success).toBe(false);
+
+    expect(
+      UpdateTenantSchema.safeParse({
+        full_name: "Rahim Uddin",
+        email: "rahim@example.com",
+        notes: "Updated contact"
+      }).success
+    ).toBe(true);
+    expect(UpdateTenantSchema.safeParse({}).success).toBe(false);
+
+    expect(EndTenancySchema.safeParse({ end_date: "2026-11-30" }).success).toBe(true);
+    expect(EndTenancySchema.safeParse({ end_date: "2026-02-30" }).success).toBe(false);
+
+    expect(
+      CreateDepositSchema.safeParse({
+        tenancy_id: "11111111-1111-4111-8111-111111111111",
+        amount_paisa: 2_400_000,
+        notes: "2 months advance"
+      }).success
+    ).toBe(true);
+    expect(
+      CreateDepositSchema.safeParse({
+        tenancy_id: "11111111-1111-4111-8111-111111111111",
+        amount_paisa: 0
+      }).success
+    ).toBe(false);
+
+    expect(
+      UpdateDepositSchema.safeParse({
+        held_paisa: 0,
+        status: "refunded",
+        notes: "Refunded on move-out"
+      }).success
+    ).toBe(true);
+    expect(
+      UpdateDepositSchema.safeParse({
+        held_paisa: -100,
+        status: "held"
+      }).success
+    ).toBe(false);
+
+    expect(AddMaintenanceNoteSchema.safeParse({ note: "Plumber scheduled for 4 PM" }).success).toBe(true);
+    expect(AddMaintenanceNoteSchema.safeParse({ note: "x" }).success).toBe(false);
+
+    expect(
+      CreateExpenseRequestSchema.safeParse({
+        property_id: "11111111-1111-4111-8111-111111111111",
+        maintenance_request_id: "22222222-2222-4222-8222-222222222222",
+        category_name: "Plumbing Repair",
+        amount_paisa: 150_000,
+        incurred_on: "2026-11-29",
+        description: "Replaced kitchen tap",
+        idempotency_key: "mexp-key-12345"
+      }).success
+    ).toBe(true);
   });
 });

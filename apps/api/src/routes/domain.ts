@@ -1,19 +1,26 @@
 import {
+  AddMaintenanceNoteSchema,
   CheckPaymentWarningsSchema,
+  CreateDepositSchema,
   CreateExpenseRequestSchema,
   CreateMaintenanceSchema,
   CreatePropertySchema,
   CreateTenancySchema,
   CreateTenantSchema,
   CreateUnitSchema,
+  EndTenancySchema,
   GenerateObligationsSchema,
   isBanglalinkPrefix,
   normalizeBdPhone,
   RecordPaymentRequestSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
+  UpdateDepositSchema,
   UpdateObligationUtilitySchema,
   UpdateProfileSchema,
+  UpdatePropertySchema,
+  UpdateTenantSchema,
+  UpdateUnitSchema,
   UuidSchema
 } from "@rentready/shared";
 import { Hono } from "hono";
@@ -238,6 +245,39 @@ export function createDomainRoutes(
     return c.json({ data: { ...prop, default_building_id: bldg?.id ?? null } }, 201);
   });
 
+  r.patch("/properties/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid property ID" }, 400);
+
+    const parsed = UpdatePropertySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid property update payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const { data, error } = await c.var.supabase
+      .from("properties")
+      .update(parsed.data)
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "update_property", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "property",
+      entity_id: data.id,
+      action: parsed.data.is_archived ? "archive_property" : "update_property",
+      source: "ui",
+      after_data: parsed.data
+    });
+
+    return c.json({ data });
+  });
+
   // 3. Units
   r.get("/units", async (c) => {
     const propertyId = c.req.query("property_id");
@@ -329,6 +369,39 @@ export function createDomainRoutes(
     return c.json({ data }, 201);
   });
 
+  r.patch("/units/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid unit ID" }, 400);
+
+    const parsed = UpdateUnitSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid unit update payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const { data, error } = await c.var.supabase
+      .from("units")
+      .update(parsed.data)
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "update_unit", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "unit",
+      entity_id: data.id,
+      action: "update_unit",
+      source: "ui",
+      after_data: parsed.data
+    });
+
+    return c.json({ data });
+  });
+
   // 4. Tenants
   r.get("/tenants", async (c) => {
     const { data, error } = await c.var.supabase
@@ -376,6 +449,52 @@ export function createDomainRoutes(
       return c.json({ error: mapped.message }, mapped.status);
     }
     return c.json({ data: { ...data, is_banglalink: isBanglalinkPrefix(phoneE164) } }, 201);
+  });
+
+  r.patch("/tenants/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid tenant ID" }, 400);
+
+    const parsed = UpdateTenantSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid tenant update payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const updatePayload: Record<string, unknown> = {};
+    if (parsed.data.full_name !== undefined) updatePayload.full_name = parsed.data.full_name;
+    if (parsed.data.email !== undefined) updatePayload.email = parsed.data.email || null;
+    if (parsed.data.notes !== undefined) updatePayload.notes = parsed.data.notes || null;
+    if (parsed.data.is_active !== undefined) updatePayload.is_active = parsed.data.is_active;
+    if (parsed.data.phone !== undefined) {
+      try {
+        updatePayload.phone_e164 = normalizeBdPhone(parsed.data.phone);
+      } catch {
+        return c.json({ error: "Invalid Bangladesh mobile number (expected 01XXXXXXXXX or +8801XXXXXXXXX)" }, 400);
+      }
+    }
+
+    const { data, error } = await c.var.supabase
+      .from("tenants")
+      .update(updatePayload)
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "update_tenant", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "tenant",
+      entity_id: data.id,
+      action: "update_tenant",
+      source: "ui",
+      after_data: updatePayload
+    });
+
+    return c.json({ data: { ...data, is_banglalink: isBanglalinkPrefix(data.phone_e164) } });
   });
 
   // 5. Tenancies
@@ -429,6 +548,60 @@ export function createDomainRoutes(
 
     await supabase.from("units").update({ status: "occupied" }).eq("id", parsed.data.unit_id);
     return c.json({ data }, 201);
+  });
+
+  r.patch("/tenancies/:id/end", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid tenancy ID" }, 400);
+
+    const parsed = EndTenancySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Valid move-out end_date (YYYY-MM-DD) is required", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: existing, error: fetchErr } = await supabase
+      .from("tenancies")
+      .select("id, unit_id, tenant_id, start_date, status")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+    if (fetchErr) {
+      const mapped = mapSafeDbError(fetchErr, "get_tenancy_for_end", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (!existing) return c.json({ error: "Tenancy not found or access denied" }, 404);
+    if (existing.status === "ended") {
+      return c.json({ error: "This tenancy has already ended" }, 409);
+    }
+    if (parsed.data.end_date < existing.start_date) {
+      return c.json({ error: "Move-out date cannot be earlier than lease start date" }, 400);
+    }
+
+    const { data, error } = await supabase
+      .from("tenancies")
+      .update({ status: "ended", end_date: parsed.data.end_date })
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "end_tenancy", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("units").update({ status: "vacant" }).eq("id", existing.unit_id);
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "tenancy",
+      entity_id: data.id,
+      action: "end_tenancy",
+      source: "ui",
+      before_data: { status: existing.status, unit_id: existing.unit_id },
+      after_data: { status: "ended", end_date: parsed.data.end_date, unit_id: existing.unit_id }
+    });
+
+    return c.json({ data });
   });
 
   // 6. Rent Obligations
@@ -660,19 +833,19 @@ export function createDomainRoutes(
     return c.json({ data }, 201);
   });
 
-  // 8. Expenses
+  // 8. Expenses (with optional Maintenance Request linking & immutable soft-void)
   r.get("/expenses", async (c) => {
     const { data, error } = await runWithPgrst201Fallback(
       () =>
         c.var.supabase
           .from("expenses")
-          .select("*, properties(name), units(unit_code)")
+          .select("*, properties(name), units(unit_code), maintenance_requests(title)")
           .eq("is_void", false)
           .order("incurred_on", { ascending: false }),
       () =>
         c.var.supabase
           .from("expenses")
-          .select("*, properties!fk_expenses_property_landlord(name), units(unit_code)")
+          .select("*, properties!fk_expenses_property_landlord(name), units(unit_code), maintenance_requests(title)")
           .eq("is_void", false)
           .order("incurred_on", { ascending: false })
     );
@@ -706,6 +879,17 @@ export function createDomainRoutes(
       return c.json({ error: "Property not found or access denied" }, 404);
     }
 
+    if (parsed.data.maintenance_request_id) {
+      const { data: ownedMaint } = await supabase
+        .from("maintenance_requests")
+        .select("id")
+        .eq("id", parsed.data.maintenance_request_id)
+        .maybeSingle();
+      if (!ownedMaint) {
+        return c.json({ error: "Maintenance request not found or access denied" }, 404);
+      }
+    }
+
     const { data, error } = await supabase
       .from("expenses")
       .insert({ ...parsed.data, landlord_id: c.var.userId })
@@ -735,6 +919,162 @@ export function createDomainRoutes(
     });
 
     return c.json({ data }, 201);
+  });
+
+  // Soft-void an erroneous expense (Migration 004 enforces financial fields stay immutable; never hard-deletes)
+  r.patch("/expenses/:id/void", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid expense ID" }, 400);
+
+    const supabase = c.var.supabase;
+    const { data: beforeRow } = await supabase
+      .from("expenses")
+      .select("id, amount_paisa, description, is_void")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+    if (!beforeRow) return c.json({ error: "Expense not found or access denied" }, 404);
+    if (beforeRow.is_void) return c.json({ error: "Expense is already voided" }, 409);
+
+    const { data, error } = await supabase
+      .from("expenses")
+      .update({ is_void: true })
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "void_expense", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "expense",
+      entity_id: data.id,
+      action: "void_expense",
+      source: "ui",
+      before_data: { amount_paisa: beforeRow.amount_paisa, is_void: false },
+      after_data: { amount_paisa: beforeRow.amount_paisa, is_void: true }
+    });
+
+    return c.json({ data });
+  });
+
+  // 8b. Security Deposits (immutable no-delete table with held/refunded/forfeited tracking)
+  r.get("/deposits", async (c) => {
+    const { data, error } = await runWithPgrst201Fallback(
+      () =>
+        c.var.supabase
+          .from("deposits")
+          .select("*, tenants(full_name, phone_e164), tenancies(status, units(unit_code, properties(name)))")
+          .order("received_at", { ascending: false }),
+      () =>
+        c.var.supabase
+          .from("deposits")
+          .select(
+            "*, tenants!fk_deposits_tenant_landlord(full_name, phone_e164), tenancies!fk_deposits_tenancy_landlord(status, units!fk_tenancies_unit_landlord(unit_code, properties!fk_units_property_landlord(name)))"
+          )
+          .order("received_at", { ascending: false })
+    );
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_deposits", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data });
+  });
+
+  r.post("/deposits", async (c) => {
+    const parsed = CreateDepositSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid deposit payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: tenancy } = await supabase
+      .from("tenancies")
+      .select("id, tenant_id")
+      .eq("id", parsed.data.tenancy_id)
+      .maybeSingle();
+    if (!tenancy) return c.json({ error: "Tenancy not found or access denied" }, 404);
+
+    const { data, error } = await supabase
+      .from("deposits")
+      .insert({
+        landlord_id: c.var.userId,
+        tenancy_id: tenancy.id,
+        tenant_id: tenancy.tenant_id,
+        amount_paisa: parsed.data.amount_paisa,
+        held_paisa: parsed.data.amount_paisa,
+        status: "held",
+        notes: parsed.data.notes || null
+      })
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "create_deposit", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "deposit",
+      entity_id: data.id,
+      action: "record_deposit",
+      source: "ui",
+      after_data: data
+    });
+
+    return c.json({ data }, 201);
+  });
+
+  r.patch("/deposits/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid deposit ID" }, 400);
+
+    const parsed = UpdateDepositSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid deposit update payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: beforeRow } = await supabase
+      .from("deposits")
+      .select("id, amount_paisa, held_paisa, status")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+    if (!beforeRow) return c.json({ error: "Deposit not found or access denied" }, 404);
+    if (parsed.data.held_paisa > beforeRow.amount_paisa) {
+      return c.json({ error: "Held deposit amount cannot exceed original deposit amount" }, 400);
+    }
+
+    const { data, error } = await supabase
+      .from("deposits")
+      .update({
+        held_paisa: parsed.data.held_paisa,
+        status: parsed.data.status,
+        ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes || null } : {})
+      })
+      .eq("id", idParsed.data)
+      .select()
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "update_deposit", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "deposit",
+      entity_id: data.id,
+      action: "update_deposit",
+      source: "ui",
+      before_data: { held_paisa: beforeRow.held_paisa, status: beforeRow.status },
+      after_data: { held_paisa: data.held_paisa, status: data.status, notes: data.notes }
+    });
+
+    return c.json({ data });
   });
 
   // 9. Maintenance Requests
@@ -809,7 +1149,70 @@ export function createDomainRoutes(
       const mapped = mapSafeDbError(error, "update_maintenance", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "maintenance_request",
+      entity_id: data.id,
+      action: "update_maintenance_status",
+      source: "ui",
+      after_data: { status: body.data.status }
+    });
+
     return c.json({ data });
+  });
+
+  // Append-only maintenance comments / updates (stored in RLS-protected audit_logs)
+  r.get("/maintenance/notes", async (c) => {
+    const { data, error } = await c.var.supabase
+      .from("audit_logs")
+      .select("id, entity_id, action, after_data, created_at")
+      .eq("entity_type", "maintenance_request")
+      .in("action", ["add_maintenance_note", "update_maintenance_status"])
+      .order("created_at", { ascending: false })
+      .limit(150);
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_maintenance_notes", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data });
+  });
+
+  r.post("/maintenance/:id/notes", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid maintenance request ID" }, 400);
+
+    const parsed = AddMaintenanceNoteSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Note must be between 2 and 1000 characters", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const { data: ownedMaint } = await c.var.supabase
+      .from("maintenance_requests")
+      .select("id")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+    if (!ownedMaint) return c.json({ error: "Maintenance request not found or access denied" }, 404);
+
+    const { data, error } = await c.var.supabase
+      .from("audit_logs")
+      .insert({
+        landlord_id: c.var.userId,
+        actor_user_id: c.var.userId,
+        entity_type: "maintenance_request",
+        entity_id: idParsed.data,
+        action: "add_maintenance_note",
+        source: "ui",
+        after_data: { note: parsed.data.note }
+      })
+      .select("id, entity_id, action, after_data, created_at")
+      .single();
+    if (error) {
+      const mapped = mapSafeDbError(error, "add_maintenance_note", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data }, 201);
   });
 
   // 10. Confirmed Banglalink AppLink SMS Dispatch & Notification Logs
@@ -1119,7 +1522,85 @@ export function createDomainRoutes(
     return c.json({ data: report });
   });
 
-  // 12. Audit Logs (append-only)
+  // 12. PDPA Self-Service Full Data Export (strictly RLS-scoped user JWT; zero service_role)
+  r.get("/account/export", async (c) => {
+    const supabase = c.var.supabase;
+    const [
+      profileRes,
+      propsRes,
+      unitsRes,
+      tenantsRes,
+      tenanciesRes,
+      oblsRes,
+      paymentsRes,
+      depositsRes,
+      expensesRes,
+      maintRes,
+      notifsRes,
+      auditsRes
+    ] = await Promise.all([
+      supabase.from("profiles").select("*").eq("id", c.var.userId).maybeSingle(),
+      supabase.from("properties").select("*").order("created_at", { ascending: false }),
+      supabase.from("units").select("*").order("unit_code", { ascending: true }),
+      supabase.from("tenants").select("*").order("created_at", { ascending: false }),
+      supabase.from("tenancies").select("*").order("created_at", { ascending: false }),
+      supabase.from("v_obligation_balances").select("*").order("billing_month", { ascending: false }),
+      supabase.from("payments").select("*").order("paid_at", { ascending: false }),
+      supabase.from("deposits").select("*").order("received_at", { ascending: false }),
+      supabase.from("expenses").select("*").order("incurred_on", { ascending: false }),
+      supabase.from("maintenance_requests").select("*").order("created_at", { ascending: false }),
+      supabase.from("notifications").select("*").order("created_at", { ascending: false }),
+      supabase.from("audit_logs").select("*").order("created_at", { ascending: false }).limit(500)
+    ]);
+
+    const firstError =
+      profileRes.error ??
+      propsRes.error ??
+      unitsRes.error ??
+      tenantsRes.error ??
+      tenanciesRes.error ??
+      oblsRes.error ??
+      paymentsRes.error ??
+      depositsRes.error ??
+      expensesRes.error ??
+      maintRes.error ??
+      notifsRes.error ??
+      auditsRes.error;
+
+    if (firstError) {
+      const mapped = mapSafeDbError(firstError, "export_account_data", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "profile",
+      entity_id: c.var.userId,
+      action: "export_account_data",
+      source: "ui",
+      after_data: { exported_at: new Date().toISOString() }
+    });
+
+    return c.json({
+      exported_at_utc: new Date().toISOString(),
+      account_email: c.var.userEmail,
+      profile: profileRes.data,
+      properties: propsRes.data ?? [],
+      units: unitsRes.data ?? [],
+      tenants: tenantsRes.data ?? [],
+      tenancies: tenanciesRes.data ?? [],
+      rent_obligations: oblsRes.data ?? [],
+      payments: paymentsRes.data ?? [],
+      deposits: depositsRes.data ?? [],
+      expenses: expensesRes.data ?? [],
+      maintenance_requests: maintRes.data ?? [],
+      notifications: notifsRes.data ?? [],
+      audit_logs: auditsRes.data ?? []
+    });
+  });
+
+  // 13. Audit Logs (append-only)
   r.get("/audit-logs", async (c) => {
     const { data, error } = await c.var.supabase
       .from("audit_logs")

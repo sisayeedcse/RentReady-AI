@@ -1,11 +1,11 @@
 import { getDhakaDateString } from "@rentready/shared/date";
 import { bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
-import { Phone, Plus, Send, UserCheck, Users } from "lucide-react";
+import { DoorOpen, Pencil, Phone, Plus, Send, UserCheck, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
-import { Field, Input, Select } from "../../components/ui/Input";
+import { Field, Input, Select, Textarea } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import {
   AlertBanner,
@@ -14,7 +14,7 @@ import {
   SearchInput,
   SkeletonRows
 } from "../../components/ui/States";
-import { SegmentedTabs } from "../../components/ui/Tabs";
+import { FilterPills, SegmentedTabs } from "../../components/ui/Tabs";
 import { apiFetch } from "../../lib/api";
 import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
@@ -24,6 +24,8 @@ interface TenantRow {
   id: string;
   full_name: string;
   phone_e164: string;
+  email?: string | null;
+  notes?: string | null;
   is_banglalink: boolean;
 }
 
@@ -39,6 +41,8 @@ interface TenancyRow {
   tenant_id: string;
   monthly_rent_paisa: number;
   start_date: string;
+  end_date?: string | null;
+  rent_due_day?: number;
   status: string;
   tenants: { full_name: string; phone_e164: string } | null;
   units: { unit_code: string; properties: { name: string } | null } | null;
@@ -56,6 +60,7 @@ export function TenantsView({
   onToast?: (msg: string) => void;
 }) {
   const [subTab, setSubTab] = useState<"leases" | "directory">("leases");
+  const [leaseFilter, setLeaseFilter] = useState<"active" | "ended" | "all">("active");
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [tenancies, setTenancies] = useState<TenancyRow[]>([]);
@@ -66,9 +71,25 @@ export function TenantsView({
   const [openModal, setOpenModal] = useState<"none" | "tenant" | "assign">("none");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [tenantEmail, setTenantEmail] = useState("");
+  const [tenantNotes, setTenantNotes] = useState("");
   const [unitId, setUnitId] = useState("");
   const [tenantId, setTenantId] = useState("");
   const [monthlyRentBdt, setMonthlyRentBdt] = useState("12000");
+  const [leaseStartDate, setLeaseStartDate] = useState(() => getDhakaDateString());
+  const [rentDueDay, setRentDueDay] = useState("5");
+
+  // Edit Tenant modal
+  const [editingTenant, setEditingTenant] = useState<TenantRow | null>(null);
+  const [editTenantName, setEditTenantName] = useState("");
+  const [editTenantPhone, setEditTenantPhone] = useState("");
+  const [editTenantEmail, setEditTenantEmail] = useState("");
+  const [editTenantNotes, setEditTenantNotes] = useState("");
+
+  // End Lease / Move-Out modal
+  const [endingLease, setEndingLease] = useState<TenancyRow | null>(null);
+  const [moveOutDate, setMoveOutDate] = useState(() => getDhakaDateString());
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -101,12 +122,44 @@ export function TenantsView({
     try {
       await apiFetch("/api/tenants", accessToken, {
         method: "POST",
-        body: JSON.stringify({ full_name: fullName, phone })
+        body: JSON.stringify({
+          full_name: fullName,
+          phone,
+          email: tenantEmail.trim() || undefined,
+          notes: tenantNotes.trim() || undefined
+        })
       });
       setFullName("");
       setPhone("");
+      setTenantEmail("");
+      setTenantNotes("");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন ভাড়াটিয়া যুক্ত হয়েছে!" : "Tenant added!");
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveTenantEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingTenant) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/tenants/${editingTenant.id}`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({
+          full_name: editTenantName,
+          phone: editTenantPhone,
+          email: editTenantEmail.trim(),
+          notes: editTenantNotes.trim() || null
+        })
+      });
+      setEditingTenant(null);
+      onToast?.(locale === "bn" ? "ভাড়াটিয়ার তথ্য আপডেট হয়েছে!" : "Tenant updated!");
       await load();
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -120,18 +173,21 @@ export function TenantsView({
     setSaving(true);
     setError(null);
     try {
+      const dueDay = Math.min(28, Math.max(1, Number.parseInt(rentDueDay, 10) || 5));
       await apiFetch("/api/tenancies", accessToken, {
         method: "POST",
         body: JSON.stringify({
           unit_id: unitId,
           tenant_id: tenantId,
-          start_date: getDhakaDateString(),
+          start_date: leaseStartDate || getDhakaDateString(),
           monthly_rent_paisa: bdtToPaisa(monthlyRentBdt),
-          rent_due_day: 5
+          rent_due_day: dueDay
         })
       });
       setUnitId("");
       setTenantId("");
+      setLeaseStartDate(getDhakaDateString());
+      setRentDueDay("5");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "ফ্ল্যাটে ভাড়াটিয়া বরাদ্দ হয়েছে!" : "Tenant assigned to unit!");
       await load();
@@ -142,7 +198,39 @@ export function TenantsView({
     }
   }
 
+  async function confirmEndTenancy(e: React.FormEvent) {
+    e.preventDefault();
+    if (!endingLease) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/tenancies/${endingLease.id}/end`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({ end_date: moveOutDate || getDhakaDateString() })
+      });
+      setEndingLease(null);
+      onToast?.(
+        locale === "bn"
+          ? "চুক্তি সমাপ্ত হয়েছে এবং ফ্ল্যাটটি খালি হিসেবে চিহ্নিত হয়েছে।"
+          : "Lease ended and unit marked vacant."
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const vacantUnits = useMemo(() => units.filter((u) => u.status === "vacant"), [units]);
+  const activeTenanciesCount = useMemo(
+    () => tenancies.filter((row) => row.status === "active").length,
+    [tenancies]
+  );
+  const endedTenanciesCount = useMemo(
+    () => tenancies.filter((row) => row.status === "ended").length,
+    [tenancies]
+  );
 
   const activeLeaseByTenant = useMemo(() => {
     const map = new Map<string, TenancyRow>();
@@ -155,6 +243,7 @@ export function TenantsView({
   const filteredTenancies = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tenancies.filter((row) => {
+      if (leaseFilter !== "all" && row.status !== leaseFilter) return false;
       if (!q) return true;
       return (
         (row.tenants?.full_name ?? "").toLowerCase().includes(q) ||
@@ -163,7 +252,7 @@ export function TenantsView({
         (row.units?.properties?.name ?? "").toLowerCase().includes(q)
       );
     });
-  }, [tenancies, search]);
+  }, [tenancies, leaseFilter, search]);
 
   const filteredDirectory = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -179,8 +268,8 @@ export function TenantsView({
         title={locale === "bn" ? "ভাড়াটিয়া ব্যবস্থাপনা" : "Tenants & Leases"}
         subtitle={
           locale === "bn"
-            ? `মোট ${tenants.length} জন ভাড়াটিয়া · ${tenancies.length}টি সক্রিয় ফ্ল্যাট বরাদ্দ`
-            : `${tenants.length} total tenants · ${tenancies.length} active leases`
+            ? `মোট ${tenants.length} জন ভাড়াটিয়া · ${activeTenanciesCount}টি সক্রিয় ফ্ল্যাট বরাদ্দ`
+            : `${tenants.length} total tenants · ${activeTenanciesCount} active leases`
         }
         actions={
           <>
@@ -213,8 +302,8 @@ export function TenantsView({
           options={[
             {
               id: "leases",
-              label: locale === "bn" ? "সক্রিয় চুক্তি" : "Active Leases",
-              count: tenancies.length
+              label: locale === "bn" ? "ভাড়া চুক্তি" : "Leases",
+              count: activeTenanciesCount
             },
             {
               id: "directory",
@@ -236,6 +325,19 @@ export function TenantsView({
           className="sm:w-72"
         />
       </div>
+
+      {subTab === "leases" && (
+        <FilterPills
+          ariaLabel={locale === "bn" ? "চুক্তির অবস্থা ফিল্টার" : "Filter leases by status"}
+          value={leaseFilter}
+          onChange={(next) => startTransition(() => setLeaseFilter(next))}
+          options={[
+            { id: "active", label: locale === "bn" ? "সক্রিয়" : "Active", count: activeTenanciesCount },
+            { id: "ended", label: locale === "bn" ? "সমাপ্ত" : "Ended", count: endedTenanciesCount },
+            { id: "all", label: t(locale, "all"), count: tenancies.length }
+          ]}
+        />
+      )}
 
       {loading ? (
         <SkeletonRows count={5} />
@@ -274,11 +376,17 @@ export function TenantsView({
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex items-center gap-2">
-                          <Badge tone="emerald">
+                          <Badge tone={row.status === "active" ? "emerald" : "neutral"}>
                             {locale === "bn"
                               ? `ফ্ল্যাট ${row.units?.unit_code}`
                               : `Unit ${row.units?.unit_code}`}
                           </Badge>
+                          {row.status === "ended" && (
+                            <Badge tone="amber">
+                              {locale === "bn" ? "সমাপ্ত" : "Ended"}
+                              {row.end_date ? ` (${row.end_date})` : ""}
+                            </Badge>
+                          )}
                           <span className="text-[var(--ink-muted)]">
                             {row.units?.properties?.name}
                           </span>
@@ -305,7 +413,7 @@ export function TenantsView({
                               <Phone className="h-3.5 w-3.5" aria-hidden="true" />
                             </a>
                           )}
-                          {onOpenSms && row.tenants?.phone_e164 && (
+                          {onOpenSms && row.tenants?.phone_e164 && row.status === "active" && (
                             <Button
                               variant="subtle"
                               size="sm"
@@ -324,6 +432,20 @@ export function TenantsView({
                             >
                               <Send className="h-3.5 w-3.5" aria-hidden="true" />
                               <span>SMS</span>
+                            </Button>
+                          )}
+                          {row.status === "active" && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEndingLease(row);
+                                setMoveOutDate(getDhakaDateString());
+                              }}
+                              className="text-rose-700! hover:bg-rose-50!"
+                            >
+                              <DoorOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{locale === "bn" ? "বাসা ত্যাগ" : "End Lease"}</span>
                             </Button>
                           )}
                         </div>
@@ -359,15 +481,35 @@ export function TenantsView({
                       </span>
                     </p>
                   </div>
-                  {row.tenants?.phone_e164 && (
-                    <a
-                      href={`tel:${row.tenants.phone_e164}`}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-[#046c4e]"
-                      aria-label={`Call ${row.tenants.full_name}`}
-                    >
-                      <Phone className="h-4 w-4" aria-hidden="true" />
-                    </a>
-                  )}
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {row.status === "active" && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={
+                          locale === "bn"
+                            ? `${row.tenants?.full_name ?? ""} চুক্তি শেষ করুন`
+                            : `End lease for ${row.tenants?.full_name ?? ""}`
+                        }
+                        onClick={() => {
+                          setEndingLease(row);
+                          setMoveOutDate(getDhakaDateString());
+                        }}
+                        className="bg-rose-50! text-rose-700!"
+                      >
+                        <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    )}
+                    {row.tenants?.phone_e164 && (
+                      <a
+                        href={`tel:${row.tenants.phone_e164}`}
+                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-[#046c4e]"
+                        aria-label={`Call ${row.tenants.full_name}`}
+                      >
+                        <Phone className="h-4 w-4" aria-hidden="true" />
+                      </a>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -392,6 +534,11 @@ export function TenantsView({
                     <p className="tabular-nums mt-0.5 font-mono text-xs text-[var(--ink-muted)]">
                       {tn.phone_e164}
                     </p>
+                    {tn.email && (
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                        {tn.email}
+                      </p>
+                    )}
                   </div>
                   {tn.is_banglalink && (
                     <Badge tone="emerald">
@@ -426,6 +573,23 @@ export function TenantsView({
                         {locale === "bn" ? "বরাদ্দ করুন" : "Assign"}
                       </Button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingTenant(tn);
+                        setEditTenantName(tn.full_name);
+                        setEditTenantPhone(tn.phone_e164);
+                        setEditTenantEmail(tn.email ?? "");
+                        setEditTenantNotes(tn.notes ?? "");
+                      }}
+                      aria-label={
+                        locale === "bn" ? `${tn.full_name} সম্পাদনা করুন` : `Edit ${tn.full_name}`
+                      }
+                      title={locale === "bn" ? "সম্পাদনা" : "Edit tenant"}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[#046c4e]"
+                    >
+                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                     <a
                       href={`tel:${tn.phone_e164}`}
                       aria-label={`Call ${tn.full_name}`}
@@ -488,6 +652,37 @@ export function TenantsView({
               onChange={(e) => setPhone(e.target.value)}
               placeholder="019XXXXXXXX"
               className="tabular-nums font-mono"
+            />
+          </Field>
+
+          <Field
+            id="tenant-email-input"
+            label={locale === "bn" ? "ইমেইল (ঐচ্ছিক)" : "Email (Optional)"}
+          >
+            <Input
+              id="tenant-email-input"
+              type="email"
+              value={tenantEmail}
+              onChange={(e) => setTenantEmail(e.target.value)}
+              placeholder="tenant@example.com"
+            />
+          </Field>
+
+          <Field
+            id="tenant-notes-input"
+            label={locale === "bn" ? "নোট (ঐচ্ছিক)" : "Notes (Optional)"}
+          >
+            <Textarea
+              id="tenant-notes-input"
+              rows={2}
+              maxLength={500}
+              value={tenantNotes}
+              onChange={(e) => setTenantNotes(e.target.value)}
+              placeholder={
+                locale === "bn"
+                  ? "জরুরি যোগাযোগ বা পরিবারের সদস্য সংখ্যা..."
+                  : "Emergency contact or lease notes..."
+              }
             />
           </Field>
 
@@ -595,6 +790,39 @@ export function TenantsView({
             />
           </Field>
 
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
+              id="assign-start-date"
+              label={locale === "bn" ? "চুক্তি শুরুর তারিখ" : "Lease Start Date"}
+              required
+            >
+              <Input
+                id="assign-start-date"
+                type="date"
+                required
+                value={leaseStartDate}
+                onChange={(e) => setLeaseStartDate(e.target.value)}
+                className="tabular-nums"
+              />
+            </Field>
+            <Field
+              id="assign-due-day"
+              label={locale === "bn" ? "প্রতি মাসের শেষ তারিখ (১–২৮)" : "Rent Due Day (1–28)"}
+              required
+            >
+              <Input
+                id="assign-due-day"
+                type="number"
+                required
+                min="1"
+                max="28"
+                value={rentDueDay}
+                onChange={(e) => setRentDueDay(e.target.value)}
+                className="tabular-nums"
+              />
+            </Field>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setOpenModal("none")}>
               {t(locale, "cancel")}
@@ -609,6 +837,148 @@ export function TenantsView({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* EDIT TENANT MODAL */}
+      <Modal
+        open={Boolean(editingTenant)}
+        onClose={() => setEditingTenant(null)}
+        titleId="edit-tenant-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Users className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+            {locale === "bn" ? "ভাড়াটিয়ার তথ্য সম্পাদনা" : "Edit Tenant Profile"}
+          </span>
+        }
+      >
+        {editingTenant && (
+          <form onSubmit={saveTenantEdit} className="space-y-4">
+            <Field
+              id="edit-tenant-name"
+              label={locale === "bn" ? "পূর্ণ নাম" : "Full Name"}
+              required
+            >
+              <Input
+                id="edit-tenant-name"
+                required
+                value={editTenantName}
+                onChange={(e) => setEditTenantName(e.target.value)}
+              />
+            </Field>
+            <Field
+              id="edit-tenant-phone"
+              label={locale === "bn" ? "মোবাইল নম্বর" : "Mobile Number"}
+              required
+            >
+              <Input
+                id="edit-tenant-phone"
+                type="tel"
+                required
+                value={editTenantPhone}
+                onChange={(e) => setEditTenantPhone(e.target.value)}
+                className="tabular-nums font-mono"
+              />
+            </Field>
+            <Field
+              id="edit-tenant-email"
+              label={locale === "bn" ? "ইমেইল (ঐচ্ছিক)" : "Email (Optional)"}
+            >
+              <Input
+                id="edit-tenant-email"
+                type="email"
+                value={editTenantEmail}
+                onChange={(e) => setEditTenantEmail(e.target.value)}
+              />
+            </Field>
+            <Field
+              id="edit-tenant-notes"
+              label={locale === "bn" ? "নোট (ঐচ্ছিক)" : "Notes (Optional)"}
+            >
+              <Textarea
+                id="edit-tenant-notes"
+                rows={2}
+                maxLength={500}
+                value={editTenantNotes}
+                onChange={(e) => setEditTenantNotes(e.target.value)}
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setEditingTenant(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="primary" loading={saving}>
+                {locale === "bn" ? "পরিবর্তন সেভ করুন" : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* END TENANCY / MOVE-OUT MODAL */}
+      <Modal
+        open={Boolean(endingLease)}
+        onClose={() => setEndingLease(null)}
+        titleId="end-lease-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2 text-rose-800">
+            <DoorOpen className="h-4 w-4" aria-hidden="true" />
+            {locale === "bn" ? "চুক্তি সমাপ্ত ও বাসা ত্যাগ" : "End Lease / Move-Out"}
+          </span>
+        }
+        subtitle={
+          endingLease
+            ? `${endingLease.tenants?.full_name ?? ""} · ${
+                locale === "bn"
+                  ? `ফ্ল্যাট ${endingLease.units?.unit_code ?? ""}`
+                  : `Unit ${endingLease.units?.unit_code ?? ""}`
+              }`
+            : undefined
+        }
+      >
+        {endingLease && (
+          <form onSubmit={confirmEndTenancy} className="space-y-4">
+            <AlertBanner
+              tone="info"
+              message={
+                locale === "bn"
+                  ? "চুক্তি সমাপ্ত করলে ফ্ল্যাটটি আবার 'খালি আছে' হিসেবে চিহ্নিত হবে। পূর্ববর্তী সব বিল ও পেমেন্ট লেজার অপরিবর্তিত থাকবে।"
+                  : "Ending this lease marks the unit as vacant for new tenants while preserving all past rent bills and payment history."
+              }
+            />
+            <Field
+              id="move-out-date"
+              label={locale === "bn" ? "বাসা ত্যাগের তারিখ" : "Move-Out Date"}
+              required
+              hint={
+                locale === "bn"
+                  ? `চুক্তি শুরুর তারিখ: ${endingLease.start_date}`
+                  : `Lease start date: ${endingLease.start_date}`
+              }
+            >
+              <Input
+                id="move-out-date"
+                type="date"
+                required
+                min={endingLease.start_date}
+                value={moveOutDate}
+                onChange={(e) => setMoveOutDate(e.target.value)}
+                className="tabular-nums"
+              />
+            </Field>
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setEndingLease(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="danger" loading={saving}>
+                {locale === "bn" ? "চুক্তি সমাপ্ত নিশ্চিত করুন" : "Confirm Move-Out"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

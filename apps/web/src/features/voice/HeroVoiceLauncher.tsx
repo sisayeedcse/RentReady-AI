@@ -101,6 +101,7 @@ export function HeroVoiceLauncher({
       setResult(null);
       setSelectedTenancyId("");
       setSelectedPropertyId("");
+      setEditedSms("");
 
       try {
         const res = await apiFetch<VoiceActionResult>("/api/voice/interpret", accessToken, {
@@ -234,12 +235,28 @@ export function HeroVoiceLauncher({
     }
   }
 
+  function handleSelectTenancy(id: string) {
+    setSelectedTenancyId(id);
+    if (result?.intent === "prepare_rent_reminder") {
+      const cand = result.resolved_entities?.resolution?.candidates?.find(
+        (c) => c.tenancy_id === id
+      );
+      if (cand?.sms_preview) {
+        setEditedSms(cand.sms_preview);
+      }
+    }
+  }
+
   async function handleConfirm() {
     if (!result?.action_id) return;
     setConfirming(true);
     setError(null);
     try {
-      await apiFetch(`/api/voice/actions/${result.action_id}/confirm`, accessToken, {
+      const confirmRes = await apiFetch<{
+        status?: string;
+        intent?: string;
+        data?: unknown;
+      }>(`/api/voice/actions/${result.action_id}/confirm`, accessToken, {
         method: "POST",
         body: JSON.stringify({
           idempotency_key: generateIdempotencyKey("hero-voice"),
@@ -248,6 +265,14 @@ export function HeroVoiceLauncher({
           edited_message: editedSms || undefined
         })
       });
+      if (confirmRes.status === "answered") {
+        setResult({
+          status: "answered",
+          intent: confirmRes.intent ?? result.intent,
+          data: confirmRes.data
+        });
+        return;
+      }
       const okMsg =
         locale === "bn"
           ? "সফলভাবে আপনার খাতায় যুক্ত হয়েছে!"
@@ -256,6 +281,7 @@ export function HeroVoiceLauncher({
       onToast?.(okMsg);
       setResult(null);
       setTranscript("");
+      setEditedSms("");
       onActionExecuted?.();
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -460,7 +486,7 @@ export function HeroVoiceLauncher({
               selectedPropertyId={selectedPropertyId}
               editedSms={editedSms}
               confirming={confirming}
-              onSelectTenancy={setSelectedTenancyId}
+              onSelectTenancy={handleSelectTenancy}
               onSelectProperty={setSelectedPropertyId}
               onChangeSms={setEditedSms}
               onConfirm={() => void handleConfirm()}
@@ -625,7 +651,7 @@ export function HeroVoiceLauncher({
             selectedPropertyId={selectedPropertyId}
             editedSms={editedSms}
             confirming={confirming}
-            onSelectTenancy={setSelectedTenancyId}
+            onSelectTenancy={handleSelectTenancy}
             onSelectProperty={setSelectedPropertyId}
             onChangeSms={setEditedSms}
             onConfirm={() => void handleConfirm()}

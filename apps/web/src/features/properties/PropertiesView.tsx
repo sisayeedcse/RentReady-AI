@@ -1,5 +1,5 @@
-import { addPaisa, bdtToPaisa, formatBdt } from "@rentready/shared/money";
-import { Building2, Home, MapPin, Plus } from "lucide-react";
+import { addPaisa, bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
+import { Archive, Building2, Home, MapPin, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -29,6 +29,7 @@ interface UnitRow {
   property_id: string;
   unit_code: string;
   floor_label: string | null;
+  size_sqft?: number | null;
   default_rent_paisa: number;
   status: string;
   properties: { name: string } | null;
@@ -54,10 +55,28 @@ export function PropertiesView({
   const [openModal, setOpenModal] = useState<"none" | "property" | "unit">("none");
   const [propName, setPropName] = useState("");
   const [propAddress, setPropAddress] = useState("");
+  const [propCity, setPropCity] = useState("Dhaka");
   const [selectedPropId, setSelectedPropId] = useState("");
   const [unitCode, setUnitCode] = useState("");
   const [floorLabel, setFloorLabel] = useState("");
+  const [unitSizeSqft, setUnitSizeSqft] = useState("");
   const [unitRentBdt, setUnitRentBdt] = useState("12000");
+
+  // Edit Property modal state
+  const [editingProperty, setEditingProperty] = useState<PropertyRow | null>(null);
+  const [editPropName, setEditPropName] = useState("");
+  const [editPropAddress, setEditPropAddress] = useState("");
+  const [editPropCity, setEditPropCity] = useState("");
+  const [confirmArchiveProp, setConfirmArchiveProp] = useState(false);
+
+  // Edit Unit modal state
+  const [editingUnit, setEditingUnit] = useState<UnitRow | null>(null);
+  const [editUnitCode, setEditUnitCode] = useState("");
+  const [editUnitFloor, setEditUnitFloor] = useState("");
+  const [editUnitSizeSqft, setEditUnitSizeSqft] = useState("");
+  const [editUnitRentBdt, setEditUnitRentBdt] = useState("");
+  const [editUnitStatus, setEditUnitStatus] = useState<"vacant" | "occupied" | "maintenance">("vacant");
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,12 +111,63 @@ export function PropertiesView({
     try {
       await apiFetch("/api/properties", accessToken, {
         method: "POST",
-        body: JSON.stringify({ name: propName, address: propAddress, city: "Dhaka" })
+        body: JSON.stringify({
+          name: propName,
+          address: propAddress,
+          city: propCity.trim() || "Dhaka"
+        })
       });
       setPropName("");
       setPropAddress("");
+      setPropCity("Dhaka");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন বাড়ি যুক্ত হয়েছে!" : "Property added!");
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function savePropertyEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingProperty) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/properties/${editingProperty.id}`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: editPropName,
+          address: editPropAddress,
+          city: editPropCity.trim() || "Dhaka"
+        })
+      });
+      setEditingProperty(null);
+      setConfirmArchiveProp(false);
+      onToast?.(locale === "bn" ? "বাড়ির তথ্য আপডেট হয়েছে!" : "Property updated!");
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function archiveProperty() {
+    if (!editingProperty) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/properties/${editingProperty.id}`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({ is_archived: true })
+      });
+      if (activePropertyId === editingProperty.id) setActivePropertyId("all");
+      setEditingProperty(null);
+      setConfirmArchiveProp(false);
+      onToast?.(locale === "bn" ? "বাড়ি আর্কাইভ করা হয়েছে!" : "Property archived!");
       await load();
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -111,19 +181,51 @@ export function PropertiesView({
     setSaving(true);
     setError(null);
     try {
+      const parsedSqft = unitSizeSqft.trim() ? Number.parseInt(unitSizeSqft.trim(), 10) : undefined;
       await apiFetch("/api/units", accessToken, {
         method: "POST",
         body: JSON.stringify({
           property_id: selectedPropId,
           unit_code: unitCode,
           floor_label: floorLabel || undefined,
+          size_sqft: parsedSqft && parsedSqft > 0 ? parsedSqft : undefined,
           default_rent_paisa: bdtToPaisa(unitRentBdt)
         })
       });
       setUnitCode("");
       setFloorLabel("");
+      setUnitSizeSqft("");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন ফ্ল্যাট যুক্ত হয়েছে!" : "Unit added!");
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveUnitEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingUnit) return;
+    setSaving(true);
+    setError(null);
+    try {
+      const parsedSqft = editUnitSizeSqft.trim()
+        ? Number.parseInt(editUnitSizeSqft.trim(), 10)
+        : null;
+      await apiFetch(`/api/units/${editingUnit.id}`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({
+          unit_code: editUnitCode,
+          floor_label: editUnitFloor.trim() || null,
+          size_sqft: parsedSqft && parsedSqft > 0 ? parsedSqft : null,
+          default_rent_paisa: bdtToPaisa(editUnitRentBdt),
+          status: editUnitStatus
+        })
+      });
+      setEditingUnit(null);
+      onToast?.(locale === "bn" ? "ফ্ল্যাটের তথ্য আপডেট হয়েছে!" : "Unit updated!");
       await load();
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -249,34 +351,53 @@ export function PropertiesView({
                 const st = propertyStats.get(p.id) ?? { total: 0, occupied: 0, rentPaisa: 0 };
                 const active = activePropertyId === p.id;
                 return (
-                  <button
+                  <div
                     key={p.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => startTransition(() => setActivePropertyId(p.id))}
-                    className={`min-w-[230px] shrink-0 cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
+                    className={`flex min-w-[240px] shrink-0 items-start justify-between gap-2 rounded-xl border p-3.5 transition-colors ${
                       active
                         ? "border-[#046c4e] bg-[#ecfdf5]/70"
                         : "border-[var(--border-default)] bg-white hover:border-[var(--border-strong)]"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
-                          {p.name}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[var(--ink-muted)]">
-                          <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span className="truncate">{p.address}</span>
-                        </p>
-                      </div>
+                    <button
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => startTransition(() => setActivePropertyId(p.id))}
+                      className="min-w-0 flex-1 cursor-pointer text-left"
+                    >
+                      <p className="truncate text-xs font-bold text-[var(--ink-primary)]">
+                        {p.name}
+                      </p>
+                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-[var(--ink-muted)]">
+                        <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{p.address}</span>
+                      </p>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-1.5">
                       <Badge tone={st.occupied === st.total && st.total > 0 ? "emerald" : "neutral"}>
                         <span className="tabular-nums">
                           {st.occupied}/{st.total}
                         </span>
                       </Badge>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingProperty(p);
+                          setEditPropName(p.name);
+                          setEditPropAddress(p.address);
+                          setEditPropCity(p.city);
+                          setConfirmArchiveProp(false);
+                        }}
+                        aria-label={
+                          locale === "bn" ? `${p.name} সম্পাদনা করুন` : `Edit ${p.name}`
+                        }
+                        title={locale === "bn" ? "বাড়ি সম্পাদনা করুন" : "Edit property"}
+                        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-white hover:text-[#046c4e]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -330,6 +451,7 @@ export function PropertiesView({
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {filteredUnits.map((u) => {
                 const isOccupied = u.status === "occupied";
+                const isMaint = u.status === "maintenance";
                 return (
                   <div
                     key={u.id}
@@ -343,11 +465,44 @@ export function PropertiesView({
                         <p className="mt-0.5 truncate text-xs text-[var(--ink-muted)]">
                           {u.properties?.name}
                           {u.floor_label ? ` · ${u.floor_label}` : ""}
+                          {u.size_sqft ? ` · ${u.size_sqft} sqft` : ""}
                         </p>
                       </div>
-                      <Badge tone={isOccupied ? "emerald" : "neutral"} dot>
-                        {isOccupied ? t(locale, "occupied") : t(locale, "vacant")}
-                      </Badge>
+                      <div className="flex shrink-0 items-center gap-1">
+                        <Badge tone={isOccupied ? "emerald" : isMaint ? "amber" : "neutral"} dot>
+                          {isOccupied
+                            ? t(locale, "occupied")
+                            : isMaint
+                              ? locale === "bn"
+                                ? "মেরামতাধীন"
+                                : "Maintenance"
+                              : t(locale, "vacant")}
+                        </Badge>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingUnit(u);
+                            setEditUnitCode(u.unit_code);
+                            setEditUnitFloor(u.floor_label ?? "");
+                            setEditUnitSizeSqft(u.size_sqft ? String(u.size_sqft) : "");
+                            setEditUnitRentBdt(paisaToBdtString(u.default_rent_paisa));
+                            setEditUnitStatus(
+                              u.status === "occupied" || u.status === "maintenance"
+                                ? u.status
+                                : "vacant"
+                            );
+                          }}
+                          aria-label={
+                            locale === "bn"
+                              ? `ফ্ল্যাট ${u.unit_code} সম্পাদনা করুন`
+                              : `Edit Unit ${u.unit_code}`
+                          }
+                          title={locale === "bn" ? "ফ্ল্যাট সম্পাদনা" : "Edit unit"}
+                          className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[#046c4e]"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
                     <div className="mt-4 flex items-baseline justify-between border-t border-[var(--border-subtle)] pt-3">
                       <span className="text-[11px] font-medium text-[var(--ink-muted)]">
@@ -411,6 +566,18 @@ export function PropertiesView({
                   ? "যেমন: ধানমন্ডি ৯/এ, ঢাকা"
                   : "e.g. House 14, Road 9/A, Dhanmondi"
               }
+            />
+          </Field>
+
+          <Field
+            id="prop-city-input"
+            label={locale === "bn" ? "শহর" : "City"}
+          >
+            <Input
+              id="prop-city-input"
+              value={propCity}
+              onChange={(e) => setPropCity(e.target.value)}
+              placeholder="Dhaka"
             />
           </Field>
 
@@ -489,22 +656,39 @@ export function PropertiesView({
             </Field>
           </div>
 
-          <Field
-            id="unit-rent-input"
-            label={locale === "bn" ? "মাসিক ভাড়া (টাকা)" : "Default Monthly Rent (BDT)"}
-            required
-          >
-            <Input
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field
               id="unit-rent-input"
+              label={locale === "bn" ? "মাসিক ভাড়া (টাকা)" : "Default Monthly Rent (BDT)"}
               required
-              type="number"
-              min="1"
-              step="0.01"
-              value={unitRentBdt}
-              onChange={(e) => setUnitRentBdt(e.target.value)}
-              className="tabular-nums font-semibold"
-            />
-          </Field>
+            >
+              <Input
+                id="unit-rent-input"
+                required
+                type="number"
+                min="1"
+                step="0.01"
+                value={unitRentBdt}
+                onChange={(e) => setUnitRentBdt(e.target.value)}
+                className="tabular-nums font-semibold"
+              />
+            </Field>
+            <Field
+              id="unit-size-input"
+              label={locale === "bn" ? "আয়তন (বর্গফুট, ঐচ্ছিক)" : "Size (Sqft, Optional)"}
+            >
+              <Input
+                id="unit-size-input"
+                type="number"
+                min="1"
+                max="50000"
+                value={unitSizeSqft}
+                onChange={(e) => setUnitSizeSqft(e.target.value)}
+                placeholder="1250"
+                className="tabular-nums"
+              />
+            </Field>
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setOpenModal("none")}>
@@ -515,6 +699,200 @@ export function PropertiesView({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* EDIT PROPERTY MODAL */}
+      <Modal
+        open={Boolean(editingProperty)}
+        onClose={() => {
+          setEditingProperty(null);
+          setConfirmArchiveProp(false);
+        }}
+        titleId="edit-property-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Building2 className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+            {locale === "bn" ? "বাড়ির তথ্য সম্পাদনা" : "Edit Property"}
+          </span>
+        }
+      >
+        {editingProperty && (
+          <form onSubmit={savePropertyEdit} className="space-y-4">
+            <Field
+              id="edit-prop-name"
+              label={locale === "bn" ? "বাড়ির নাম" : "Property Name"}
+              required
+            >
+              <Input
+                id="edit-prop-name"
+                required
+                value={editPropName}
+                onChange={(e) => setEditPropName(e.target.value)}
+              />
+            </Field>
+            <Field
+              id="edit-prop-address"
+              label={locale === "bn" ? "ঠিকানা" : "Address"}
+              required
+            >
+              <Input
+                id="edit-prop-address"
+                required
+                value={editPropAddress}
+                onChange={(e) => setEditPropAddress(e.target.value)}
+              />
+            </Field>
+            <Field id="edit-prop-city" label={locale === "bn" ? "শহর" : "City"}>
+              <Input
+                id="edit-prop-city"
+                value={editPropCity}
+                onChange={(e) => setEditPropCity(e.target.value)}
+              />
+            </Field>
+
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+              {!confirmArchiveProp ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmArchiveProp(true)}
+                  className="text-rose-700! hover:bg-rose-50!"
+                >
+                  <Archive className="h-3.5 w-3.5" aria-hidden="true" />
+                  {locale === "bn" ? "আর্কাইভ করুন" : "Archive"}
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  loading={saving}
+                  onClick={() => void archiveProperty()}
+                >
+                  {locale === "bn" ? "হ্যাঁ, আর্কাইভ নিশ্চিত" : "Confirm Archive"}
+                </Button>
+              )}
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setEditingProperty(null);
+                    setConfirmArchiveProp(false);
+                  }}
+                >
+                  {t(locale, "cancel")}
+                </Button>
+                <Button type="submit" variant="primary" loading={saving}>
+                  {locale === "bn" ? "আপডেট সেভ করুন" : "Save Changes"}
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* EDIT UNIT MODAL */}
+      <Modal
+        open={Boolean(editingUnit)}
+        onClose={() => setEditingUnit(null)}
+        titleId="edit-unit-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Home className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+            {locale === "bn" ? "ফ্ল্যাটের তথ্য সম্পাদনা" : "Edit Unit / Flat"}
+          </span>
+        }
+      >
+        {editingUnit && (
+          <form onSubmit={saveUnitEdit} className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                id="edit-unit-code"
+                label={locale === "bn" ? "ফ্ল্যাট নম্বর" : "Unit Code"}
+                required
+              >
+                <Input
+                  id="edit-unit-code"
+                  required
+                  value={editUnitCode}
+                  onChange={(e) => setEditUnitCode(e.target.value)}
+                />
+              </Field>
+              <Field
+                id="edit-unit-floor"
+                label={locale === "bn" ? "তলা" : "Floor"}
+              >
+                <Input
+                  id="edit-unit-floor"
+                  value={editUnitFloor}
+                  onChange={(e) => setEditUnitFloor(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field
+                id="edit-unit-rent"
+                label={locale === "bn" ? "নির্ধারিত ভাড়া (টাকা)" : "Default Rent (BDT)"}
+                required
+              >
+                <Input
+                  id="edit-unit-rent"
+                  required
+                  type="number"
+                  min="1"
+                  step="0.01"
+                  value={editUnitRentBdt}
+                  onChange={(e) => setEditUnitRentBdt(e.target.value)}
+                  className="tabular-nums font-semibold"
+                />
+              </Field>
+              <Field
+                id="edit-unit-size"
+                label={locale === "bn" ? "আয়তন (বর্গফুট)" : "Size (Sqft)"}
+              >
+                <Input
+                  id="edit-unit-size"
+                  type="number"
+                  min="1"
+                  max="50000"
+                  value={editUnitSizeSqft}
+                  onChange={(e) => setEditUnitSizeSqft(e.target.value)}
+                  className="tabular-nums"
+                />
+              </Field>
+            </div>
+            <Field
+              id="edit-unit-status"
+              label={locale === "bn" ? "ফ্ল্যাটের অবস্থা" : "Unit Status"}
+            >
+              <Select
+                id="edit-unit-status"
+                value={editUnitStatus}
+                onChange={(e) => setEditUnitStatus(e.target.value as typeof editUnitStatus)}
+              >
+                <option value="vacant">{t(locale, "vacant")}</option>
+                <option value="occupied">{t(locale, "occupied")}</option>
+                <option value="maintenance">
+                  {locale === "bn" ? "মেরামতাধীন" : "Under Maintenance"}
+                </option>
+              </Select>
+            </Field>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingUnit(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="primary" loading={saving}>
+                {locale === "bn" ? "আপডেট সেভ করুন" : "Save Changes"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

@@ -13,10 +13,10 @@
 Do **not** silently change the architecture or introduce microservices, Kubernetes, Next.js, or a second database.
 
 ```text
-apps/web/              # React + TypeScript + Vite + Tailwind + shadcn/ui SPA
-apps/api/              # Cloudflare Worker (Hono) + Workers Static Assets
-packages/shared/       # Shared Zod schemas, action contracts, paisa <-> BDT helpers
-services/applink-relay/# Minimal HMAC-authenticated fixed-IPv4 relay (DigitalOcean $4/mo VPS)
+apps/web/              # React 19 + TypeScript + Vite 6 + Tailwind v4 SPA
+apps/api/              # Cloudflare Worker (Hono) + Workers Static Assets + 10m Cron
+packages/shared/       # Shared Zod v4 schemas, action contracts, paisa <-> BDT helpers
+services/applink-relay/# Minimal HMAC + nonce fixed-IPv4 relay (Render Free + Fixie / VPS)
 supabase/migrations/   # Sequential SQL migrations (schema, views, RPCs, RLS)
 docs/planning/         # Authoritative planning & architecture specifications
 ```
@@ -37,7 +37,7 @@ docs/planning/         # Authoritative planning & architecture specifications
 
 1. **100% RLS Coverage:** Every public table carries `landlord_id UUID NOT NULL REFERENCES profiles(id)` and has `ENABLE ROW LEVEL SECURITY` with `landlord_id = auth.uid()`.
 2. **Never Use `service_role` in User Routes:** Always validate the caller's Supabase JWT in `apps/api` and forward that user JWT to Supabase so PostgreSQL RLS enforces tenant isolation.
-3. **Never Commit or Log Secrets:** Never commit or print `SUPABASE_SERVICE_ROLE_KEY`, `APPLINK_PASSWORD`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, or `RELAY_SHARED_SECRET`.
+3. **Never Commit or Log Secrets:** Never commit or print `SUPABASE_SERVICE_ROLE_KEY`, `APPLINK_PASSWORD`, `GEMINI_API_KEY`, `FIXIE_URL`, or `RELAY_SHARED_SECRET`.
 4. **Data Minimization:** Do **not** store tenant NID numbers/photos or raw voice audio files (transcribe audio in-memory, store text transcript only).
 
 ---
@@ -45,7 +45,7 @@ docs/planning/         # Authoritative planning & architecture specifications
 ## 4. AI & Bangla Voice Safety Rules
 
 Required 9-step pipeline:
-`Audio -> Replaceable ASR (Groq Whisper Turbo) -> Editable Transcript (+ Text Fallback) -> Pinned OpenRouter JSON Extraction -> Strict Zod Validation -> Deterministic DB Entity Resolution -> Explicit Confirmation Card -> Deterministic Backend RPC / AppLink SMS -> Audit Log`.
+`Audio -> Replaceable ASR (Google Gemini Native Multimodal Audio) -> Editable Transcript (+ Text Fallback) -> Pinned Google Gemini JSON Extraction -> Strict Zod Validation -> Deterministic DB Entity Resolution -> Explicit Confirmation Card -> Deterministic Backend RPC / AppLink SMS -> Audit Log`.
 
 - **NEVER** let an LLM generate SQL or write directly to the database.
 - **NEVER** let an LLM calculate financial balances.

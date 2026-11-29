@@ -17,6 +17,12 @@ const PositivePaisaSchema = z
   .positive("Amount must be greater than 0")
   .max(MAX_SAFE_AMOUNT_PAISA, "Amount exceeds maximum allowed limit");
 
+const NonNegativePaisaSchema = z
+  .number()
+  .int("Amount must be an integer in paisa")
+  .min(0, "Amount cannot be negative")
+  .max(MAX_SAFE_AMOUNT_PAISA, "Amount exceeds maximum allowed limit");
+
 const IdempotencyKeySchema = z
   .string()
   .trim()
@@ -31,6 +37,18 @@ export const CreatePropertySchema = z.object({
   notes: z.string().trim().max(500).optional()
 });
 
+export const UpdatePropertySchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    address: z.string().trim().min(1).max(300).optional(),
+    city: z.string().trim().min(1).max(80).optional(),
+    notes: z.string().trim().max(500).nullable().optional(),
+    is_archived: z.boolean().optional()
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one property field is required"
+  });
+
 export const CreateUnitSchema = z.object({
   property_id: UuidSchema,
   unit_code: z.string().trim().min(1).max(40),
@@ -39,6 +57,18 @@ export const CreateUnitSchema = z.object({
   default_rent_paisa: PositivePaisaSchema
 });
 
+export const UpdateUnitSchema = z
+  .object({
+    unit_code: z.string().trim().min(1).max(40).optional(),
+    floor_label: z.string().trim().max(40).nullable().optional(),
+    size_sqft: z.number().int().positive().max(50000).nullable().optional(),
+    default_rent_paisa: PositivePaisaSchema.optional(),
+    status: z.enum(["vacant", "occupied", "maintenance"]).optional()
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one unit field is required"
+  });
+
 export const CreateTenantSchema = z.object({
   full_name: z.string().trim().min(1).max(120),
   phone: z.string().trim().min(10).max(20),
@@ -46,12 +76,28 @@ export const CreateTenantSchema = z.object({
   notes: z.string().trim().max(500).optional()
 });
 
+export const UpdateTenantSchema = z
+  .object({
+    full_name: z.string().trim().min(1).max(120).optional(),
+    phone: z.string().trim().min(10).max(20).optional(),
+    email: z.string().email().max(254).nullable().optional().or(z.literal("")),
+    notes: z.string().trim().max(500).nullable().optional(),
+    is_active: z.boolean().optional()
+  })
+  .refine((v) => Object.keys(v).length > 0, {
+    message: "At least one tenant field is required"
+  });
+
 export const CreateTenancySchema = z.object({
   unit_id: UuidSchema,
   tenant_id: UuidSchema,
   start_date: ValidIsoDateSchema,
   monthly_rent_paisa: PositivePaisaSchema,
   rent_due_day: z.number().int().min(1).max(28).default(5)
+});
+
+export const EndTenancySchema = z.object({
+  end_date: ValidIsoDateSchema
 });
 
 export const GenerateObligationsSchema = z.object({
@@ -94,11 +140,24 @@ export const ReversePaymentRequestSchema = z.object({
 export const CreateExpenseRequestSchema = z.object({
   property_id: UuidSchema,
   unit_id: UuidSchema.optional(),
+  maintenance_request_id: UuidSchema.optional(),
   category_name: z.string().trim().min(1).max(80),
   amount_paisa: PositivePaisaSchema,
   incurred_on: ValidIsoDateSchema,
   description: z.string().trim().min(1).max(500),
   idempotency_key: IdempotencyKeySchema
+});
+
+export const CreateDepositSchema = z.object({
+  tenancy_id: UuidSchema,
+  amount_paisa: PositivePaisaSchema,
+  notes: z.string().trim().max(500).optional()
+});
+
+export const UpdateDepositSchema = z.object({
+  held_paisa: NonNegativePaisaSchema,
+  status: z.enum(["held", "partially_refunded", "refunded", "forfeited"]),
+  notes: z.string().trim().max(500).optional()
 });
 
 export const CreateMaintenanceSchema = z.object({
@@ -108,6 +167,10 @@ export const CreateMaintenanceSchema = z.object({
   title: z.string().trim().min(2).max(160),
   description: z.string().trim().min(2).max(1000),
   priority: MaintenancePrioritySchema.default("medium")
+});
+
+export const AddMaintenanceNoteSchema = z.object({
+  note: z.string().trim().min(2).max(1000)
 });
 
 export const UpdateProfileSchema = z.object({

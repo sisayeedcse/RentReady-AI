@@ -322,14 +322,28 @@ describe("Web Crypto HMAC & SMS Builders", () => {
 describe("Protected API Auth Enforcement", () => {
   it("rejects unauthenticated requests to domain & voice routes with 401", async () => {
     const app = createApiApp();
+    const sampleUuid = "11111111-1111-4111-8111-111111111111";
     const endpoints = [
       ["GET", "/api/profile"],
       ["PATCH", "/api/profile"],
       ["GET", "/api/dashboard"],
       ["GET", "/api/properties"],
+      ["PATCH", `/api/properties/${sampleUuid}`],
+      ["PATCH", `/api/units/${sampleUuid}`],
+      ["PATCH", `/api/tenants/${sampleUuid}`],
+      ["PATCH", `/api/tenancies/${sampleUuid}/end`],
       ["POST", "/api/payments"],
+      ["PATCH", `/api/expenses/${sampleUuid}/void`],
+      ["GET", "/api/deposits"],
+      ["POST", "/api/deposits"],
+      ["PATCH", `/api/deposits/${sampleUuid}`],
+      ["GET", "/api/maintenance/notes"],
+      ["POST", `/api/maintenance/${sampleUuid}/notes`],
+      ["GET", "/api/account/export"],
       ["POST", "/api/notifications/send"],
-      ["POST", "/api/voice/interpret"]
+      ["GET", "/api/voice/actions"],
+      ["POST", "/api/voice/interpret"],
+      ["POST", `/api/voice/actions/${sampleUuid}/confirm`]
     ] as const;
 
     for (const [method, path] of endpoints) {

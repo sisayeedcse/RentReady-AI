@@ -8,9 +8,11 @@ import {
 import {
   AlertTriangle,
   ArrowUpDown,
+  Ban,
   CalendarPlus,
   FileSearch,
   FileText,
+  Landmark,
   MessageCircle,
   Plus,
   Receipt,
@@ -19,7 +21,8 @@ import {
   Send,
   ShieldAlert,
   SlidersHorizontal,
-  Wallet
+  Wallet,
+  Wrench
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Badge } from "../../components/ui/Badge";
@@ -54,7 +57,7 @@ import {
 } from "./receiptExport";
 import { ReconciliationModal } from "./ReconciliationModal";
 
-export type FinanceSubTab = "bills" | "payments" | "expenses" | "reports";
+export type FinanceSubTab = "bills" | "payments" | "expenses" | "deposits" | "reports";
 
 interface ObligationRow {
   obligation_id: string;
@@ -101,7 +104,39 @@ interface ExpenseRow {
   amount_paisa: number;
   incurred_on: string;
   description: string;
+  maintenance_request_id?: string | null;
   properties: { name: string } | null;
+  maintenance_requests?: { title: string } | null;
+}
+
+interface DepositRow {
+  id: string;
+  tenancy_id: string;
+  tenant_id: string;
+  amount_paisa: number;
+  held_paisa: number;
+  status: "held" | "partially_refunded" | "refunded" | "forfeited";
+  received_at: string;
+  notes: string | null;
+  tenants: { full_name: string; phone_e164: string } | null;
+  tenancies: {
+    status?: string;
+    units: { unit_code: string; properties?: { name: string } | null } | null;
+  } | null;
+}
+
+interface TenancyOptionRow {
+  id: string;
+  status: string;
+  tenants: { full_name: string } | null;
+  units: { unit_code: string; properties?: { name: string } | null } | null;
+}
+
+interface MaintenanceOptionRow {
+  id: string;
+  property_id: string;
+  title: string;
+  status: string;
 }
 
 const EXPENSE_PRESETS = {
@@ -147,6 +182,9 @@ export function FinanceView({
   const [obligations, setObligations] = useState<ObligationRow[]>([]);
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRow[]>([]);
+  const [deposits, setDeposits] = useState<DepositRow[]>([]);
+  const [tenancyOptions, setTenancyOptions] = useState<TenancyOptionRow[]>([]);
+  const [maintenanceOptions, setMaintenanceOptions] = useState<MaintenanceOptionRow[]>([]);
   const [properties, setProperties] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -156,6 +194,7 @@ export function FinanceView({
   const [selectedObl, setSelectedObl] = useState<ObligationRow | null>(null);
   const [payAmountBdt, setPayAmountBdt] = useState("");
   const [payRefNo, setPayRefNo] = useState("");
+  const [payNotes, setPayNotes] = useState("");
   const [payMethod, setPayMethod] = useState<"cash" | "bkash" | "nagad" | "bank" | "other">("bkash");
   const [payWarnings, setPayWarnings] = useState<PaymentWarningItem[]>([]);
   const [checkingWarnings, setCheckingWarnings] = useState(false);
@@ -175,12 +214,27 @@ export function FinanceView({
   const [reversalReason, setReversalReason] = useState("");
   const [submittingRev, setSubmittingRev] = useState(false);
 
-  // Expense Form state
+  // Expense Form + Void Modal state
   const [expPropId, setExpPropId] = useState("");
   const [expCategory, setExpCategory] = useState<string>(EXPENSE_PRESETS[locale][0]);
   const [expAmountBdt, setExpAmountBdt] = useState("");
+  const [expDate, setExpDate] = useState(() => getDhakaDateString());
+  const [expMaintId, setExpMaintId] = useState("");
   const [expDesc, setExpDesc] = useState("");
   const [savingExp, setSavingExp] = useState(false);
+  const [voidingExpense, setVoidingExpense] = useState<ExpenseRow | null>(null);
+  const [submittingVoid, setSubmittingVoid] = useState(false);
+
+  // Security Deposits state
+  const [depTenancyId, setDepTenancyId] = useState("");
+  const [depAmountBdt, setDepAmountBdt] = useState("");
+  const [depNotes, setDepNotes] = useState("");
+  const [savingDep, setSavingDep] = useState(false);
+  const [editingDeposit, setEditingDeposit] = useState<DepositRow | null>(null);
+  const [editDepStatus, setEditDepStatus] = useState<DepositRow["status"]>("held");
+  const [editDepHeldBdt, setEditDepHeldBdt] = useState("");
+  const [editDepNotes, setEditDepNotes] = useState("");
+  const [updatingDep, setUpdatingDep] = useState(false);
 
   const [error, setError] = useState<string | null>(null);
 
@@ -189,19 +243,30 @@ export function FinanceView({
       try {
         if (isManual) setRefreshing(true);
         setError(null);
-        const [oRes, pRes, eRes, propRes] = await Promise.all([
+        const [oRes, pRes, eRes, propRes, dRes, tnRes, mRes] = await Promise.all([
           apiFetch<{ data: ObligationRow[] }>("/api/obligations", accessToken),
           apiFetch<{ data: PaymentRow[] }>("/api/payments", accessToken),
           apiFetch<{ data: ExpenseRow[] }>("/api/expenses", accessToken),
-          apiFetch<{ data: Array<{ id: string; name: string }> }>("/api/properties", accessToken)
+          apiFetch<{ data: Array<{ id: string; name: string }> }>("/api/properties", accessToken),
+          apiFetch<{ data: DepositRow[] }>("/api/deposits", accessToken),
+          apiFetch<{ data: TenancyOptionRow[] }>("/api/tenancies", accessToken),
+          apiFetch<{ data: MaintenanceOptionRow[] }>("/api/maintenance", accessToken)
         ]);
         setObligations(oRes.data);
         setPayments(pRes.data);
         setExpenses(eRes.data);
         setProperties(propRes.data);
+        setDeposits(dRes.data);
+        setTenancyOptions(tnRes.data);
+        setMaintenanceOptions(mRes.data);
         const firstPropId = propRes.data[0]?.id ?? "";
         if (firstPropId) {
           setExpPropId((prev) => prev || firstPropId);
+        }
+        const firstActiveTenancy =
+          tnRes.data.find((tn) => tn.status === "active")?.id ?? tnRes.data[0]?.id ?? "";
+        if (firstActiveTenancy) {
+          setDepTenancyId((prev) => prev || firstActiveTenancy);
         }
       } catch (err) {
         setError(toFriendlyError(err, locale));
@@ -333,6 +398,7 @@ export function FinanceView({
           amount_paisa: amountPaisa,
           payment_method: payMethod,
           reference_no: payRefNo.trim() || undefined,
+          notes: payNotes.trim() || undefined,
           idempotency_key: generateIdempotencyKey("pay")
         })
       });
@@ -342,6 +408,7 @@ export function FinanceView({
       setSelectedObl(null);
       setPayAmountBdt("");
       setPayRefNo("");
+      setPayNotes("");
       setPayWarnings([]);
       onToast?.(locale === "bn" ? "ভাড়া সফলভাবে জমা হয়েছে!" : "Rent payment recorded!");
       await load();
@@ -400,21 +467,107 @@ export function FinanceView({
         method: "POST",
         body: JSON.stringify({
           property_id: expPropId,
+          maintenance_request_id: expMaintId || undefined,
           category_name: expCategory,
           amount_paisa: bdtToPaisa(expAmountBdt),
-          incurred_on: getDhakaDateString(),
+          incurred_on: expDate || getDhakaDateString(),
           description: expDesc,
           idempotency_key: generateIdempotencyKey("exp")
         })
       });
       setExpAmountBdt("");
       setExpDesc("");
+      setExpMaintId("");
+      setExpDate(getDhakaDateString());
       onToast?.(locale === "bn" ? "খরচ খাতায় যুক্ত হয়েছে!" : "Expense saved!");
       await load();
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
       setSavingExp(false);
+    }
+  }
+
+  async function confirmVoidExpense() {
+    if (!voidingExpense) return;
+    setSubmittingVoid(true);
+    setError(null);
+    try {
+      await apiFetch(`/api/expenses/${voidingExpense.id}/void`, accessToken, {
+        method: "PATCH"
+      });
+      setVoidingExpense(null);
+      onToast?.(
+        locale === "bn"
+          ? "খরচটি স্থায়ীভাবে বাতিল (ভয়েড) করা হয়েছে।"
+          : "Expense soft-voided and removed from active totals."
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSubmittingVoid(false);
+    }
+  }
+
+  async function addDeposit(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingDep(true);
+    setError(null);
+    try {
+      await apiFetch("/api/deposits", accessToken, {
+        method: "POST",
+        body: JSON.stringify({
+          tenancy_id: depTenancyId,
+          amount_paisa: bdtToPaisa(depAmountBdt),
+          notes: depNotes.trim() || undefined
+        })
+      });
+      setDepAmountBdt("");
+      setDepNotes("");
+      onToast?.(
+        locale === "bn" ? "নিরাপত্তা জামানত খাতায় যুক্ত হয়েছে!" : "Security deposit recorded!"
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSavingDep(false);
+    }
+  }
+
+  async function submitDepositUpdate(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editingDeposit) return;
+    setUpdatingDep(true);
+    setError(null);
+    try {
+      const cleaned = editDepHeldBdt.trim() === "" ? "0" : editDepHeldBdt.trim();
+      const heldPaisa = bdtToPaisa(cleaned);
+      if (heldPaisa > editingDeposit.amount_paisa) {
+        throw new Error(
+          locale === "bn"
+            ? "সংরক্ষিত পরিমাণ মূল জামানতের চেয়ে বেশি হতে পারে না।"
+            : "Held amount cannot exceed original deposit amount."
+        );
+      }
+      await apiFetch(`/api/deposits/${editingDeposit.id}`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: editDepStatus,
+          held_paisa: heldPaisa,
+          notes: editDepNotes.trim()
+        })
+      });
+      setEditingDeposit(null);
+      onToast?.(
+        locale === "bn" ? "জামানতের অবস্থা আপডেট হয়েছে!" : "Security deposit updated!"
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setUpdatingDep(false);
     }
   }
 
@@ -551,6 +704,39 @@ export function FinanceView({
     return total;
   }, [filteredExpenses]);
 
+  const depositTotals = useMemo(() => {
+    let received = 0;
+    let held = 0;
+    for (const d of deposits) {
+      received = addPaisa(received, d.amount_paisa);
+      held = addPaisa(held, d.held_paisa);
+    }
+    return { received, held, settled: Math.max(0, received - held) };
+  }, [deposits]);
+
+  const propertyMaintOptions = useMemo(
+    () =>
+      expPropId
+        ? maintenanceOptions.filter((m) => m.property_id === expPropId)
+        : maintenanceOptions,
+    [maintenanceOptions, expPropId]
+  );
+
+  const depositStatusMeta = (
+    status: DepositRow["status"]
+  ): { tone: "emerald" | "amber" | "neutral" | "rose"; label: string } => {
+    if (status === "held") {
+      return { tone: "emerald", label: locale === "bn" ? "সংরক্ষিত" : "Held" };
+    }
+    if (status === "partially_refunded") {
+      return { tone: "amber", label: locale === "bn" ? "আংশিক ফেরত" : "Partial Refund" };
+    }
+    if (status === "forfeited") {
+      return { tone: "rose", label: locale === "bn" ? "সমন্বিত / বাজেয়াপ্ত" : "Forfeited" };
+    }
+    return { tone: "neutral", label: locale === "bn" ? "ফেরত সম্পন্ন" : "Refunded" };
+  };
+
   const statusMeta = (status: string): { tone: "emerald" | "amber" | "rose"; label: string } => {
     if (status === "paid") return { tone: "emerald", label: t(locale, "paid") };
     if (status === "partial") return { tone: "amber", label: t(locale, "partial") };
@@ -622,6 +808,11 @@ export function FinanceView({
             id: "expenses",
             label: locale === "bn" ? "বাড়ির খরচ" : "Expenses",
             count: expenses.length
+          },
+          {
+            id: "deposits",
+            label: locale === "bn" ? "জামানত" : "Deposits",
+            count: deposits.length
           },
           {
             id: "reports",
@@ -918,6 +1109,7 @@ export function FinanceView({
                                           setSelectedObl(o);
                                           setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
                                           setPayRefNo("");
+                                          setPayNotes("");
                                           setPayWarnings([]);
                                         }}
                                       >
@@ -1026,6 +1218,7 @@ export function FinanceView({
                                     setSelectedObl(o);
                                     setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
                                     setPayRefNo("");
+                                    setPayNotes("");
                                     setPayWarnings([]);
                                   }}
                                 >
@@ -1295,7 +1488,10 @@ export function FinanceView({
                           id="exp-property"
                           required
                           value={expPropId}
-                          onChange={(e) => setExpPropId(e.target.value)}
+                          onChange={(e) => {
+                            setExpPropId(e.target.value);
+                            setExpMaintId("");
+                          }}
                         >
                           {properties.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -1321,6 +1517,43 @@ export function FinanceView({
                           placeholder="1500"
                           className="tabular-nums font-semibold"
                         />
+                      </Field>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <Field
+                        id="exp-date"
+                        label={locale === "bn" ? "খরচের তারিখ" : "Date Incurred"}
+                        required
+                      >
+                        <Input
+                          id="exp-date"
+                          required
+                          type="date"
+                          value={expDate}
+                          onChange={(e) => setExpDate(e.target.value)}
+                          className="tabular-nums"
+                        />
+                      </Field>
+
+                      <Field
+                        id="exp-maint"
+                        label={locale === "bn" ? "মেরামত টিকেট (ঐচ্ছিক)" : "Linked Ticket (Optional)"}
+                      >
+                        <Select
+                          id="exp-maint"
+                          value={expMaintId}
+                          onChange={(e) => setExpMaintId(e.target.value)}
+                        >
+                          <option value="">
+                            {locale === "bn" ? "সংযুক্ত নেই" : "None"}
+                          </option>
+                          {propertyMaintOptions.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.title}
+                            </option>
+                          ))}
+                        </Select>
                       </Field>
                     </div>
 
@@ -1420,23 +1653,247 @@ export function FinanceView({
                         className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--bg-hover)] sm:px-5"
                       >
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-bold text-[var(--ink-primary)] sm:text-[13px]">
-                            {ex.description}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="truncate text-xs font-bold text-[var(--ink-primary)] sm:text-[13px]">
+                              {ex.description}
+                            </p>
+                            {ex.maintenance_requests?.title && (
+                              <Badge tone="amber">
+                                <Wrench className="h-3 w-3" aria-hidden="true" />
+                                <span className="max-w-[140px] truncate">
+                                  {ex.maintenance_requests.title}
+                                </span>
+                              </Badge>
+                            )}
+                          </div>
                           <p className="tabular-nums mt-0.5 text-[11px] text-[var(--ink-muted)]">
                             {ex.category_name}
                             {ex.properties?.name ? ` · ${ex.properties.name}` : ""} ·{" "}
                             {ex.incurred_on}
                           </p>
                         </div>
-                        <span className="tabular-nums shrink-0 text-sm font-bold text-rose-700">
-                          {formatBdt(ex.amount_paisa, locale)}
-                        </span>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="tabular-nums text-sm font-bold text-rose-700">
+                            {formatBdt(ex.amount_paisa, locale)}
+                          </span>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title={locale === "bn" ? "খরচ বাতিল (ভয়েড) করুন" : "Void erroneous expense"}
+                            aria-label={
+                              locale === "bn"
+                                ? `${ex.description} বাতিল করুন`
+                                : `Void expense ${ex.description}`
+                            }
+                            onClick={() => setVoidingExpense(ex)}
+                            className="text-rose-700! hover:bg-rose-50!"
+                          >
+                            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Button>
+                        </div>
                       </div>
                     ))
                   )}
                 </div>
               </Card>
+            </div>
+          )}
+
+          {/* SUB-TAB 4: SECURITY DEPOSITS */}
+          {subTab === "deposits" && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                <div className="surface-card rounded-xl px-3.5 py-3">
+                  <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    {locale === "bn" ? "মোট গৃহীত জামানত" : "Total Received"}
+                  </p>
+                  <p className="tabular-nums mt-1 text-base font-bold text-[var(--ink-primary)] sm:text-lg">
+                    {formatBdt(depositTotals.received, locale)}
+                  </p>
+                </div>
+                <div className="surface-card rounded-xl px-3.5 py-3">
+                  <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    {locale === "bn" ? "বর্তমানে সংরক্ষিত" : "Currently Held"}
+                  </p>
+                  <p className="tabular-nums mt-1 text-base font-bold text-[#046c4e] sm:text-lg">
+                    {formatBdt(depositTotals.held, locale)}
+                  </p>
+                </div>
+                <div className="surface-card rounded-xl px-3.5 py-3">
+                  <p className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    {locale === "bn" ? "ফেরত / সমন্বিত" : "Refunded / Settled"}
+                  </p>
+                  <p className="tabular-nums mt-1 text-base font-bold text-amber-800 sm:text-lg">
+                    {formatBdt(depositTotals.settled, locale)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-12">
+                <Card className="h-fit lg:col-span-5">
+                  <CardHeader
+                    title={locale === "bn" ? "নতুন জামানত (Deposit) লিখুন" : "Record Security Deposit"}
+                    subtitle={
+                      locale === "bn"
+                        ? "ভাড়াটিয়ার অগ্রিম/জামানত অডিট রেকর্ডসহ সংরক্ষণ করুন"
+                        : "Track tenant advance & security deposits with full audit history"
+                    }
+                  />
+                  <CardBody>
+                    <form onSubmit={addDeposit} className="space-y-3.5">
+                      <Field
+                        id="dep-tenancy"
+                        label={locale === "bn" ? "ভাড়া চুক্তি (ভাড়াটিয়া ও ফ্ল্যাট)" : "Lease (Tenant & Unit)"}
+                        required
+                      >
+                        <Select
+                          id="dep-tenancy"
+                          required
+                          value={depTenancyId}
+                          onChange={(e) => setDepTenancyId(e.target.value)}
+                        >
+                          <option value="">
+                            {locale === "bn" ? "ভাড়া চুক্তি বাছাই করুন" : "Select Lease"}
+                          </option>
+                          {tenancyOptions.map((tn) => (
+                            <option key={tn.id} value={tn.id}>
+                              {tn.tenants?.full_name ?? "—"} — {tn.units?.unit_code ?? "—"}
+                              {tn.status === "ended"
+                                ? locale === "bn"
+                                  ? " (সমাপ্ত)"
+                                  : " (Ended)"
+                                : ""}
+                            </option>
+                          ))}
+                        </Select>
+                      </Field>
+
+                      <Field
+                        id="dep-amount"
+                        label={locale === "bn" ? "জামানতের পরিমাণ (টাকা)" : "Deposit Amount (BDT)"}
+                        required
+                      >
+                        <Input
+                          id="dep-amount"
+                          required
+                          type="number"
+                          min="1"
+                          step="0.01"
+                          value={depAmountBdt}
+                          onChange={(e) => setDepAmountBdt(e.target.value)}
+                          placeholder="24000"
+                          className="tabular-nums font-semibold"
+                        />
+                      </Field>
+
+                      <Field
+                        id="dep-notes"
+                        label={locale === "bn" ? "নোট (ঐচ্ছিক)" : "Notes (Optional)"}
+                      >
+                        <Textarea
+                          id="dep-notes"
+                          rows={2}
+                          maxLength={500}
+                          value={depNotes}
+                          onChange={(e) => setDepNotes(e.target.value)}
+                          placeholder={
+                            locale === "bn"
+                              ? "যেমন: ২ মাসের ভাড়া অগ্রিম জমা"
+                              : "e.g. 2 months advance security deposit"
+                          }
+                        />
+                      </Field>
+
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        size="md"
+                        loading={savingDep}
+                        disabled={!depTenancyId}
+                        className="w-full"
+                      >
+                        <Plus className="h-4 w-4" aria-hidden="true" />
+                        {locale === "bn" ? "জামানত সেভ করুন" : "Save Security Deposit"}
+                      </Button>
+                    </form>
+                  </CardBody>
+                </Card>
+
+                <Card className="lg:col-span-7">
+                  <CardHeader
+                    title={locale === "bn" ? "জামানতের তালিকা" : "Security Deposits Ledger"}
+                    badge={
+                      <Badge tone="emerald">
+                        <span className="tabular-nums">
+                          {formatBdt(depositTotals.held, locale)}
+                        </span>
+                      </Badge>
+                    }
+                  />
+                  <div className="divide-y divide-[var(--border-subtle)]">
+                    {deposits.length === 0 ? (
+                      <div className="p-5">
+                        <EmptyState
+                          icon={<Landmark className="h-5 w-5" aria-hidden="true" />}
+                          title={t(locale, "noData")}
+                        />
+                      </div>
+                    ) : (
+                      deposits.map((d) => {
+                        const badge = depositStatusMeta(d.status);
+                        return (
+                          <div
+                            key={d.id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--bg-hover)] sm:px-5"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-xs font-bold text-[var(--ink-primary)] sm:text-[13px]">
+                                  {d.tenants?.full_name ?? "—"}
+                                </span>
+                                {d.tenancies?.units?.unit_code && (
+                                  <Badge tone="neutral">{d.tenancies.units.unit_code}</Badge>
+                                )}
+                                <Badge tone={badge.tone} dot>
+                                  {badge.label}
+                                </Badge>
+                              </div>
+                              <p className="tabular-nums mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                                {locale === "bn" ? "মূল জমা: " : "Original: "}
+                                {formatBdt(d.amount_paisa, locale)} ·{" "}
+                                {locale === "bn" ? "সংরক্ষিত: " : "Held: "}
+                                <strong className="text-[var(--ink-primary)]">
+                                  {formatBdt(d.held_paisa, locale)}
+                                </strong>
+                                {d.tenancies?.units?.properties?.name
+                                  ? ` · ${d.tenancies.units.properties.name}`
+                                  : ""}
+                              </p>
+                              {d.notes && (
+                                <p className="mt-0.5 text-[11px] text-[var(--ink-secondary)]">
+                                  {d.notes}
+                                </p>
+                              )}
+                            </div>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                setEditingDeposit(d);
+                                setEditDepStatus(d.status);
+                                setEditDepHeldBdt(paisaToBdtString(d.held_paisa));
+                                setEditDepNotes(d.notes ?? "");
+                              }}
+                            >
+                              {locale === "bn" ? "ফেরত / আপডেট" : "Refund / Update"}
+                            </Button>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </Card>
+              </div>
             </div>
           )}
           {/* SUB-TAB 4: MONTHLY OWNER REPORT (PER BUILDING) */}
@@ -1590,6 +2047,24 @@ export function FinanceView({
                 onChange={(e) => setPayRefNo(e.target.value)}
                 placeholder={locale === "bn" ? "যেমন: BK9A82C1" : "e.g. BK9A82C1"}
                 className="font-mono text-xs!"
+              />
+            </Field>
+
+            <Field
+              id="payment-notes-input"
+              label={locale === "bn" ? "নোট (ঐচ্ছিক)" : "Notes (Optional)"}
+            >
+              <Input
+                id="payment-notes-input"
+                type="text"
+                maxLength={500}
+                value={payNotes}
+                onChange={(e) => setPayNotes(e.target.value)}
+                placeholder={
+                  locale === "bn"
+                    ? "যেমন: আংশিক পেমেন্ট — বাকি টাকা ১৫ তারিখে দেবে"
+                    : "e.g. Partial payment — balance due on 15th"
+                }
               />
             </Field>
 
@@ -1810,6 +2285,156 @@ export function FinanceView({
                 disabled={reversalReason.trim().length < 3}
               >
                 {t(locale, "reversePayment")}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* SOFT-VOID EXPENSE MODAL */}
+      <Modal
+        open={Boolean(voidingExpense)}
+        onClose={() => setVoidingExpense(null)}
+        titleId="void-expense-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2 text-rose-800">
+            <Ban className="h-4 w-4" aria-hidden="true" />
+            {locale === "bn" ? "খরচ বাতিল (ভয়েড) করুন" : "Void Expense Entry"}
+          </span>
+        }
+        subtitle={
+          voidingExpense
+            ? `${voidingExpense.description} · ${formatBdt(voidingExpense.amount_paisa, locale)}`
+            : undefined
+        }
+      >
+        {voidingExpense && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              <p className="leading-relaxed">
+                {locale === "bn"
+                  ? "আর্থিক অডিটের জন্য খরচের রেকর্ড মুছে ফেলা হয় না — এটি স্থায়ীভাবে 'বাতিল (Void)' হিসেবে চিহ্নিত হবে এবং মাসিক খরচের হিসাব থেকে বাদ পড়বে।"
+                  : "For audit integrity, expense rows are never deleted. Voiding marks this entry permanently void and excludes it from active totals and owner reports."}
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setVoidingExpense(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                loading={submittingVoid}
+                onClick={() => void confirmVoidExpense()}
+              >
+                {locale === "bn" ? "হ্যাঁ, খরচ ভয়েড করুন" : "Confirm Void Expense"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* UPDATE / REFUND SECURITY DEPOSIT MODAL */}
+      <Modal
+        open={Boolean(editingDeposit)}
+        onClose={() => setEditingDeposit(null)}
+        titleId="edit-deposit-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Landmark className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+            {locale === "bn" ? "জামানত ফেরত / সমন্বয় করুন" : "Update / Refund Security Deposit"}
+          </span>
+        }
+        subtitle={
+          editingDeposit
+            ? `${editingDeposit.tenants?.full_name ?? ""} · ${locale === "bn" ? "মূল জমা" : "Original"}: ${formatBdt(editingDeposit.amount_paisa, locale)}`
+            : undefined
+        }
+      >
+        {editingDeposit && (
+          <form onSubmit={submitDepositUpdate} className="space-y-4">
+            <Field
+              id="edit-dep-status"
+              label={locale === "bn" ? "জামানতের অবস্থা" : "Deposit Status"}
+              required
+            >
+              <Select
+                id="edit-dep-status"
+                value={editDepStatus}
+                onChange={(e) => {
+                  const nextStatus = e.target.value as DepositRow["status"];
+                  setEditDepStatus(nextStatus);
+                  if (nextStatus === "refunded" || nextStatus === "forfeited") {
+                    setEditDepHeldBdt("0");
+                  } else if (nextStatus === "held") {
+                    setEditDepHeldBdt(paisaToBdtString(editingDeposit.amount_paisa));
+                  }
+                }}
+              >
+                <option value="held">{locale === "bn" ? "সংরক্ষিত (Held)" : "Held"}</option>
+                <option value="partially_refunded">
+                  {locale === "bn" ? "আংশিক ফেরত (Partially Refunded)" : "Partially Refunded"}
+                </option>
+                <option value="refunded">
+                  {locale === "bn" ? "সম্পূর্ণ ফেরত (Refunded)" : "Fully Refunded"}
+                </option>
+                <option value="forfeited">
+                  {locale === "bn" ? "বকেয়া/ক্ষতিপূরণে সমন্বিত (Forfeited)" : "Forfeited / Applied to Dues"}
+                </option>
+              </Select>
+            </Field>
+
+            <Field
+              id="edit-dep-held"
+              label={locale === "bn" ? "অবশিষ্ট সংরক্ষিত পরিমাণ (টাকা)" : "Remaining Held Amount (BDT)"}
+              required
+              hint={
+                locale === "bn"
+                  ? "সম্পূর্ণ ফেরত বা সমন্বিত হলে 0 লিখুন। আংশিক ফেরত হলে হাতে থাকা বাকি অঙ্ক লিখুন।"
+                  : "Set to 0 when fully refunded or forfeited, or enter remaining held balance for partial refund."
+              }
+            >
+              <Input
+                id="edit-dep-held"
+                type="number"
+                required
+                min="0"
+                step="0.01"
+                value={editDepHeldBdt}
+                onChange={(e) => setEditDepHeldBdt(e.target.value)}
+                className="tabular-nums font-bold"
+              />
+            </Field>
+
+            <Field
+              id="edit-dep-notes"
+              label={locale === "bn" ? "সমন্বয় / ফেরতের বিবরণ" : "Settlement / Refund Notes"}
+            >
+              <Textarea
+                id="edit-dep-notes"
+                rows={2}
+                maxLength={500}
+                value={editDepNotes}
+                onChange={(e) => setEditDepNotes(e.target.value)}
+                placeholder={
+                  locale === "bn"
+                    ? "যেমন: বকেয়া বিদ্যুৎ বিল কেটে বাকি টাকা ফেরত দেওয়া হয়েছে"
+                    : "e.g. Refunded via bKash after deducting final utility bill"
+                }
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setEditingDeposit(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="primary" loading={updatingDep}>
+                {locale === "bn" ? "আপডেট সেভ করুন" : "Save Deposit Update"}
               </Button>
             </div>
           </form>
