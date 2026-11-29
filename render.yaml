@@ -18,3 +18,5 @@ services:
         sync: false
       - key: APPLINK_PASSWORD
         sync: false
+      - key: FIXIE_URL
+        sync: false

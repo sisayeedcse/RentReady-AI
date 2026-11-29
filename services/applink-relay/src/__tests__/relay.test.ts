@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { APPLINK_SMS_SEND_URL } from "../applink.js";
 import { createRelayApp } from "../app.js";
 import { signRelayPayload } from "../hmac.js";
+import { createProxiedFetch } from "../proxy.js";
 
 const TEST_SECRET = "test-relay-secret-32-chars-minimum";
 const TEST_APP_ID = "APP_TEST_01";
@@ -222,5 +223,13 @@ describe("AppLink Fixed-IP Relay", () => {
     const limited = await app.request("/relay/applink/sms/send", { method: "POST", body: "{}" });
     expect(limited.status).toBe(429);
     expect(limited.headers.get("retry-after")).toBe("60");
+  });
+
+  it("validates FIXIE_URL / OUTBOUND_PROXY_URL and redacts credentials from proxyHostLabel", () => {
+    const proxied = createProxiedFetch("http://fixie:super-secret-pass@criterium.usefixie.com:80");
+    expect(proxied.proxyHostLabel).toBe("http://criterium.usefixie.com");
+    expect(proxied.proxyHostLabel).not.toContain("super-secret-pass");
+    expect(() => createProxiedFetch("ftp://bad-proto.example")).toThrow();
+    expect(() => createProxiedFetch("not-a-url")).toThrow();
   });
 });

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { serve } from "@hono/node-server";
 import { createRelayApp } from "./app.js";
+import { createProxiedFetch } from "./proxy.js";
 
 // Load local .env automatically on Node 22+ if present (Docker passes --env-file directly)
 const envPath = resolve(process.cwd(), ".env");
@@ -42,8 +43,20 @@ if (/replace-with|APP_000000/i.test(password) || /APP_000000/i.test(applicationI
   console.warn(`[WARN] ${msg}`);
 }
 
-const app = createRelayApp({ sharedSecret, applicationId, password });
+const rawProxyUrl = (process.env.FIXIE_URL ?? process.env.OUTBOUND_PROXY_URL ?? "").trim();
+let fetchImpl: typeof fetch | undefined;
+let proxyHostLabel: string | null = null;
+if (rawProxyUrl) {
+  const proxied = createProxiedFetch(rawProxyUrl);
+  fetchImpl = proxied.fetchImpl;
+  proxyHostLabel = proxied.proxyHostLabel;
+}
+
+const app = createRelayApp({ sharedSecret, applicationId, password, fetchImpl });
 
 serve({ fetch: app.fetch, port, hostname }, (info) => {
-  console.log(`RentReady AppLink Relay listening on http://${hostname}:${info.port}`);
+  console.log(
+    `RentReady AppLink Relay listening on http://${hostname}:${info.port}` +
+      (proxyHostLabel ? ` (outbound static-IP proxy: ${proxyHostLabel})` : " (direct outbound)")
+  );
 });
