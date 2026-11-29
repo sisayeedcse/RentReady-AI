@@ -9,12 +9,28 @@
  */
 
 export const APPLINK_SMS_SEND_URL = "https://api.applink.com.bd/sms/send" as const;
+export const APPLINK_OTP_REQUEST_URL = "https://api.applink.com.bd/otp/request" as const;
+export const APPLINK_OTP_VERIFY_URL = "https://api.applink.com.bd/otp/verify" as const;
 const UPSTREAM_TIMEOUT_MS = 15_000;
 
 export interface ApplinkSmsRequest {
   message: string;
   destinationAddresses: string[];
   deliveryStatusRequest?: "0" | "1";
+}
+
+export interface ApplinkOtpRequestPayload {
+  subscriberId: string;
+  applicationHash?: string;
+}
+
+export interface ApplinkOtpVerifyPayload {
+  referenceNo: string;
+  otp: string;
+}
+
+export interface ApplinkOtpParsedResult extends ApplinkParsedResult {
+  referenceNo: string | null;
 }
 
 export interface ApplinkParsedResult {
@@ -140,6 +156,129 @@ export async function sendApplinkSms(params: {
       statusCode: isAbort ? "UPSTREAM_TIMEOUT" : "NETWORK_ERROR",
       statusDetail: isAbort ? "AppLink gateway timed out" : "Network error contacting AppLink",
       requestId: null,
+      errorCategory: "network_or_parse_error"
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function requestApplinkOtp(params: {
+  applicationId: string;
+  password: string;
+  payload: ApplinkOtpRequestPayload;
+  fetchImpl?: typeof fetch;
+}): Promise<ApplinkOtpParsedResult> {
+  const { applicationId, password, payload, fetchImpl = fetch } = params;
+
+  const requestBody: Record<string, unknown> = {
+    applicationId,
+    password,
+    subscriberId: payload.subscriberId,
+    applicationMetaData: {
+      client: "WEBAPP",
+      device: "RentReady-Web",
+      os: "web",
+      appCode: "https://rentready-ai.thenerds.workers.dev"
+    }
+  };
+  if (payload.applicationHash) {
+    requestBody.applicationHash = payload.applicationHash;
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(APPLINK_OTP_REQUEST_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json;charset=utf-8" },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal
+    });
+
+    const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!json) {
+      return {
+        ok: false,
+        httpStatus: response.status,
+        statusCode: "PARSE_ERROR",
+        statusDetail: `Non-JSON response from AppLink OTP (HTTP ${response.status})`,
+        requestId: null,
+        referenceNo: null,
+        errorCategory: "network_or_parse_error"
+      };
+    }
+
+    const base = parseApplinkResponse(response.status, json);
+    const referenceNo = typeof json.referenceNo === "string" ? json.referenceNo : null;
+    return { ...base, referenceNo };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      httpStatus: 0,
+      statusCode: isAbort ? "UPSTREAM_TIMEOUT" : "NETWORK_ERROR",
+      statusDetail: isAbort ? "AppLink OTP gateway timed out" : "Network error contacting AppLink OTP",
+      requestId: null,
+      referenceNo: null,
+      errorCategory: "network_or_parse_error"
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function verifyApplinkOtp(params: {
+  applicationId: string;
+  password: string;
+  payload: ApplinkOtpVerifyPayload;
+  fetchImpl?: typeof fetch;
+}): Promise<ApplinkOtpParsedResult> {
+  const { applicationId, password, payload, fetchImpl = fetch } = params;
+
+  const requestBody = {
+    applicationId,
+    password,
+    referenceNo: payload.referenceNo,
+    otp: payload.otp
+  };
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
+
+  try {
+    const response = await fetchImpl(APPLINK_OTP_VERIFY_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json;charset=utf-8" },
+      body: JSON.stringify(requestBody),
+      signal: controller.signal
+    });
+
+    const json = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!json) {
+      return {
+        ok: false,
+        httpStatus: response.status,
+        statusCode: "PARSE_ERROR",
+        statusDetail: `Non-JSON response from AppLink OTP verify (HTTP ${response.status})`,
+        requestId: null,
+        referenceNo: payload.referenceNo,
+        errorCategory: "network_or_parse_error"
+      };
+    }
+
+    const base = parseApplinkResponse(response.status, json);
+    return { ...base, referenceNo: payload.referenceNo };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      httpStatus: 0,
+      statusCode: isAbort ? "UPSTREAM_TIMEOUT" : "NETWORK_ERROR",
+      statusDetail: isAbort ? "AppLink OTP verify timed out" : "Network error contacting AppLink OTP",
+      requestId: null,
+      referenceNo: payload.referenceNo,
       errorCategory: "network_or_parse_error"
     };
   } finally {

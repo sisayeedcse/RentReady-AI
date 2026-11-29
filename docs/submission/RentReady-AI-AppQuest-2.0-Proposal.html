@@ -443,7 +443,7 @@
       <h3>Production-Ready Engineering Beyond the Hackathon</h3>
       <p>
         Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as a WCAG 2.2 AA
-        strictly typed TypeScript modular monolith verified by <strong>80/80 automated Vitest
+        strictly typed TypeScript modular monolith verified by <strong>84/84 automated Vitest
         tests</strong>, <strong>0 production audit vulnerabilities</strong>, and <strong>17/17 live
         production probes</strong>, RentReady AI runs end-to-end at <strong>$0/month</strong>.
         During the Dec 6–16 Enhancement Sprint, Team The Nerds will add AppLink OTP, finalize live
@@ -761,7 +761,7 @@
       <h3>Automated Quality Verification (GitHub Actions CI)</h3>
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
-        builds, and <strong>80/80 automated Vitest tests</strong> (plus <code>pnpm audit --prod</code>
+        builds, and <strong>84/84 automated Vitest tests</strong> (plus <code>pnpm audit --prod</code>
         = 0 vulns) verifying integer money math, 19/19 RLS &amp; composite FKs, deposits/edit/move-out
         schemas, PDPA self-service export auth, duplicate/mismatch reconciliation, Monthly Owner
         Reports, XSS-safe receipts &amp; CSV formula neutralization, Gemini 3.x failover, HMAC+nonce
@@ -1030,7 +1030,7 @@
 
       <div class="grid-3">
         <div class="card-accent">
-          <p class="kpi-num">80 / 80</p>
+          <p class="kpi-num">84 / 84</p>
           <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; Export Tests Passing</p>
         </div>
         <div class="card-accent">
@@ -1058,15 +1058,14 @@
       </div>
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
-      <div class="flow-box">✓ packages/shared   (26 tests) — BigInt paisa math, BD phones, 19/19 RLS + composite FKs,
-                                 Deposits/Edit/Move-Out/Maintenance/PDPA Zod &amp; WCAG hygiene
-✓ services/relay    ( 9 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 check,
-                                 HTTP 200 E1303/E1313 parsing, FIXIE_URL credential redaction
-✓ apps/api          (33 tests) — Fail-closed 401 across all CRUD/Deposits/Export/Voice routes,
-                                 close-match (4K→4A), Gemini 3.x failover + 5xx fallback,
-                                 duplicate/mismatch checks &amp; Monthly Owner Report math
-✓ apps/web          (12 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic
-                                 errors, TrxID reconciliation, XSS-safe receipts &amp; safe CSV</div>
+      <div class="flow-box">✓ packages/shared   (27 tests) — BigInt paisa math, BD phones, 19/19 RLS + composite FKs,
+                                 Migration 006 invariants, Deposits/CRUD/PDPA Zod &amp; WCAG gates
+✓ services/relay    (10 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 SMS
+                                 &amp; AppLink OTP, HTTP 200 E1303/E1313, FIXIE_URL redaction
+✓ apps/api          (34 tests) — Fail-closed 401 across all CRUD/Deposits/Reminders/Tax/OTP,
+                                 close-match (4K→4A), Gemini 3.x failover, Monthly &amp; Annual Tax
+✓ apps/web          (13 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic
+                                 errors, TrxID reconciliation, Annual Tax CSV/PDF &amp; PII scrub</div>
 
       <div class="grid-2" style="margin-top: 8px">
         <div class="card">

@@ -150,6 +150,154 @@ export async function dispatchApplinkSmsViaRelay(params: {
   }
 }
 
+export interface ApplinkOtpRelayResult extends ApplinkRelayResult {
+  referenceNo: string | null;
+}
+
+async function postSignedRelayJson<T extends Partial<ApplinkRelayResult>>(params: {
+  relayUrl: string;
+  path: string;
+  sharedSecret: string;
+  body: Record<string, unknown>;
+  allowInsecureHttpRelay?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<{ ok: true; status: number; data: T } | { ok: false; error: ApplinkRelayResult }> {
+  const {
+    relayUrl,
+    path,
+    sharedSecret,
+    body,
+    allowInsecureHttpRelay = false,
+    fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args)
+  } = params;
+
+  if (!allowInsecureHttpRelay && !isAllowedRelayUrl(relayUrl, true)) {
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        httpStatus: 0,
+        statusCode: "INSECURE_RELAY_URL",
+        statusDetail: "Relay URL must use HTTPS in production (HTTP is only allowed for localhost)",
+        requestId: null,
+        errorCategory: "network_or_parse_error"
+      }
+    };
+  }
+
+  const endpoint = `${relayUrl.replace(/\/+$/, "")}${path}`;
+  const rawBody = JSON.stringify(body);
+  const timestampSec = String(Math.floor(Date.now() / 1000));
+  const nonce = crypto.randomUUID();
+  const signature = await signRelayPayloadWebCrypto(sharedSecret, timestampSec, rawBody, nonce);
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), RELAY_TIMEOUT_MS);
+
+  try {
+    const res = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-relay-timestamp": timestampSec,
+        "x-relay-nonce": nonce,
+        "x-relay-signature": signature
+      },
+      body: rawBody,
+      signal: controller.signal
+    });
+
+    const data = (await res.json().catch(() => null)) as T | null;
+    if (!data) {
+      return {
+        ok: false,
+        error: {
+          ok: false,
+          httpStatus: res.status,
+          statusCode: "RELAY_PARSE_ERROR",
+          statusDetail: `Relay returned non-JSON response (HTTP ${res.status})`,
+          requestId: null,
+          errorCategory: "network_or_parse_error"
+        }
+      };
+    }
+
+    return { ok: true, status: res.status, data };
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
+    return {
+      ok: false,
+      error: {
+        ok: false,
+        httpStatus: 0,
+        statusCode: isAbort ? "RELAY_TIMEOUT" : "RELAY_UNREACHABLE",
+        statusDetail: isAbort ? "AppLink relay timed out" : "Unable to contact AppLink relay",
+        requestId: null,
+        errorCategory: "network_or_parse_error"
+      }
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+export async function requestApplinkOtpViaRelay(params: {
+  relayUrl: string;
+  sharedSecret: string;
+  phoneE164: string;
+  allowInsecureHttpRelay?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<ApplinkOtpRelayResult> {
+  const res = await postSignedRelayJson<Partial<ApplinkOtpRelayResult>>({
+    relayUrl: params.relayUrl,
+    path: "/relay/applink/otp/request",
+    sharedSecret: params.sharedSecret,
+    body: { subscriberId: toApplinkAddress(params.phoneE164) },
+    allowInsecureHttpRelay: params.allowInsecureHttpRelay,
+    fetchImpl: params.fetchImpl
+  });
+
+  if (!res.ok) return { ...res.error, referenceNo: null };
+  return {
+    ok: res.data.ok === true && res.data.statusCode === "S1000",
+    httpStatus: res.data.httpStatus ?? res.status,
+    statusCode: res.data.statusCode ?? "UNKNOWN",
+    statusDetail: String(res.data.statusDetail ?? "Unknown OTP response").slice(0, 200),
+    requestId: res.data.requestId ?? null,
+    referenceNo: res.data.referenceNo ?? null,
+    errorCategory: res.data.errorCategory ?? "unknown"
+  };
+}
+
+export async function verifyApplinkOtpViaRelay(params: {
+  relayUrl: string;
+  sharedSecret: string;
+  referenceNo: string;
+  otp: string;
+  allowInsecureHttpRelay?: boolean;
+  fetchImpl?: typeof fetch;
+}): Promise<ApplinkOtpRelayResult> {
+  const res = await postSignedRelayJson<Partial<ApplinkOtpRelayResult>>({
+    relayUrl: params.relayUrl,
+    path: "/relay/applink/otp/verify",
+    sharedSecret: params.sharedSecret,
+    body: { referenceNo: params.referenceNo, otp: params.otp },
+    allowInsecureHttpRelay: params.allowInsecureHttpRelay,
+    fetchImpl: params.fetchImpl
+  });
+
+  if (!res.ok) return { ...res.error, referenceNo: params.referenceNo };
+  return {
+    ok: res.data.ok === true && res.data.statusCode === "S1000",
+    httpStatus: res.data.httpStatus ?? res.status,
+    statusCode: res.data.statusCode ?? "UNKNOWN",
+    statusDetail: String(res.data.statusDetail ?? "Unknown OTP verify response").slice(0, 200),
+    requestId: res.data.requestId ?? null,
+    referenceNo: res.data.referenceNo ?? params.referenceNo,
+    errorCategory: res.data.errorCategory ?? "unknown"
+  };
+}
+
 export interface RelayWarmResult {
   ok: boolean;
   httpStatus: number;

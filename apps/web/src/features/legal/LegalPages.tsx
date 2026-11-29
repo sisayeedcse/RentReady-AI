@@ -181,10 +181,13 @@ function PrivacyContent({ locale }: { locale: Locale }) {
             এবং <strong className="text-[var(--ink-primary)]">সাইবার নিরাপত্তা আইন, ২০২৬</strong>-এর
             আলোকে আপনার তথ্য দেখার, সংশোধন করার এবং অ্যাকাউন্ট মুছে ফেলার অনুরোধ করার অধিকার রয়েছে।
           </p>
-          <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-            <strong>গোপনীয়তা যোগাযোগ (প্রকাশনার আগে পূরণীয়):</strong> জনসাধারণের জন্য উন্মুক্ত
-            করার আগে পরিচালনাকারী প্রতিষ্ঠানের যাচাইকৃত সাপোর্ট ইমেইল ও যোগাযোগের ঠিকানা এখানে যুক্ত
-            করতে হবে।
+          <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+            <strong>গোপনীয়তা ও তথ্য অনুরোধ:</strong> আপনি যেকোনো সময় অ্যাপের{" "}
+            <strong>সেটিংস → আমার সব ডেটা এক্সপোর্ট করুন (JSON)</strong> এবং{" "}
+            <strong>অ্যাকাউন্ট বন্ধের অনুরোধ</strong> টুল ব্যবহার করে আপনার PDPA অধিকার প্রয়োগ করতে
+            পারেন। সহায়তার জন্য যোগাযোগ:{" "}
+            <span className="font-mono font-semibold">privacy@rentready.app</span> (RentReady AI
+            Privacy Desk, Dhaka, Bangladesh)।
           </p>
         </section>
       </>
@@ -290,10 +293,13 @@ function PrivacyContent({ locale }: { locale: Locale }) {
           <strong className="text-[var(--ink-primary)]">Cyber Security Act, 2026</strong>, you may
           request access to, correction of, export of, or deletion of your personal data.
         </p>
-        <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-          <strong>Privacy Contact (Operator Action Required Before Public Launch):</strong> Insert
-          the verified operator legal entity name, official support/privacy email, and physical
-          contact address prior to public commercial launch.
+        <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-950">
+          <strong>Privacy Requests &amp; Support:</strong> You can exercise your PDPA data
+          portability and closure rights directly inside{" "}
+          <strong>Settings → Export All My Data (JSON)</strong> and{" "}
+          <strong>Request Account Closure</strong>. For privacy inquiries, contact{" "}
+          <span className="font-mono font-semibold">privacy@rentready.app</span> (RentReady AI
+          Privacy Desk, Dhaka, Bangladesh).
         </p>
       </section>
     </>

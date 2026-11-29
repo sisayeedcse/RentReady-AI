@@ -9,7 +9,10 @@ import {
   AlertTriangle,
   ArrowUpDown,
   Ban,
+  BellRing,
   CalendarPlus,
+  ChevronDown,
+  ChevronUp,
   FileSearch,
   FileText,
   Landmark,
@@ -139,6 +142,22 @@ interface MaintenanceOptionRow {
   status: string;
 }
 
+interface ReminderQueueRow {
+  tenancy_id: string;
+  tenant_id: string;
+  tenant_name: string;
+  tenant_phone: string;
+  unit_code: string;
+  property_name: string;
+  overdue_months: string[];
+  oldest_due_date: string;
+  total_outstanding_paisa: number;
+  is_banglalink: boolean;
+  reminded_recently: boolean;
+  draft_bn: string;
+  draft_en: string;
+}
+
 const EXPENSE_PRESETS = {
   bn: [
     "প্লাম্বিং ও ইলেকট্রিক্যাল মেরামত",
@@ -185,6 +204,8 @@ export function FinanceView({
   const [deposits, setDeposits] = useState<DepositRow[]>([]);
   const [tenancyOptions, setTenancyOptions] = useState<TenancyOptionRow[]>([]);
   const [maintenanceOptions, setMaintenanceOptions] = useState<MaintenanceOptionRow[]>([]);
+  const [reminderQueue, setReminderQueue] = useState<ReminderQueueRow[]>([]);
+  const [showReminderQueue, setShowReminderQueue] = useState(false);
   const [properties, setProperties] = useState<Array<{ id: string; name: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -243,14 +264,15 @@ export function FinanceView({
       try {
         if (isManual) setRefreshing(true);
         setError(null);
-        const [oRes, pRes, eRes, propRes, dRes, tnRes, mRes] = await Promise.all([
+        const [oRes, pRes, eRes, propRes, dRes, tnRes, mRes, rqRes] = await Promise.all([
           apiFetch<{ data: ObligationRow[] }>("/api/obligations", accessToken),
           apiFetch<{ data: PaymentRow[] }>("/api/payments", accessToken),
           apiFetch<{ data: ExpenseRow[] }>("/api/expenses", accessToken),
           apiFetch<{ data: Array<{ id: string; name: string }> }>("/api/properties", accessToken),
           apiFetch<{ data: DepositRow[] }>("/api/deposits", accessToken),
           apiFetch<{ data: TenancyOptionRow[] }>("/api/tenancies", accessToken),
-          apiFetch<{ data: MaintenanceOptionRow[] }>("/api/maintenance", accessToken)
+          apiFetch<{ data: MaintenanceOptionRow[] }>("/api/maintenance", accessToken),
+          apiFetch<{ data: ReminderQueueRow[] }>("/api/notifications/reminder-queue", accessToken)
         ]);
         setObligations(oRes.data);
         setPayments(pRes.data);
@@ -259,6 +281,7 @@ export function FinanceView({
         setDeposits(dRes.data);
         setTenancyOptions(tnRes.data);
         setMaintenanceOptions(mRes.data);
+        setReminderQueue(rqRes.data);
         const firstPropId = propRes.data[0]?.id ?? "";
         if (firstPropId) {
           setExpPropId((prev) => prev || firstPropId);
@@ -868,6 +891,123 @@ export function FinanceView({
                   </p>
                 </div>
               </div>
+
+              {/* Safe Opt-In Overdue Reminder Review Queue (Explicit Confirmation Required) */}
+              {reminderQueue.length > 0 && (
+                <div className="overflow-hidden rounded-xl border border-amber-200 bg-amber-50/70">
+                  <button
+                    type="button"
+                    onClick={() => setShowReminderQueue((v) => !v)}
+                    className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left transition-colors hover:bg-amber-50"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+                        <BellRing className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-bold text-amber-950">
+                          {locale === "bn"
+                            ? `মেয়াদোত্তীর্ণ বকেয়া তাগাদা কিউ (${reminderQueue.length} জন — নিশ্চিত করে পাঠান)`
+                            : `Overdue Reminder Review Queue (${reminderQueue.length} tenant(s) — confirm before sending)`}
+                        </p>
+                        <p className="text-[11px] text-amber-900/80">
+                          {locale === "bn"
+                            ? "স্বয়ংক্রিয়ভাবে কোনো SMS যায় না — প্রতিটি বার্তা দেখে নিশ্চিত করে পাঠান"
+                            : "No SMS sends automatically — review and explicitly confirm each draft"}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-900">
+                      {showReminderQueue
+                        ? locale === "bn"
+                          ? "লুকান"
+                          : "Hide"
+                        : locale === "bn"
+                          ? "দেখুন"
+                          : "Review"}
+                      {showReminderQueue ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </span>
+                  </button>
+
+                  {showReminderQueue && (
+                    <div className="divide-y divide-amber-200/70 border-t border-amber-200 bg-white">
+                      {reminderQueue.map((item) => {
+                        const draftMsg = locale === "bn" ? item.draft_bn : item.draft_en;
+                        return (
+                          <div
+                            key={item.tenancy_id}
+                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-bold text-[var(--ink-primary)]">
+                                  {item.tenant_name}
+                                </span>
+                                <Badge tone="neutral">{item.unit_code}</Badge>
+                                <Badge tone={item.is_banglalink ? "emerald" : "neutral"}>
+                                  {item.is_banglalink
+                                    ? locale === "bn"
+                                      ? "বাংলালিংক SMS"
+                                      : "BL SMS"
+                                    : locale === "bn"
+                                      ? "WhatsApp"
+                                      : "Non-BL"}
+                                </Badge>
+                                {item.reminded_recently && (
+                                  <Badge tone="amber">
+                                    {locale === "bn" ? "৭২ ঘণ্টার মধ্যে পাঠানো" : "Sent <72h ago"}
+                                  </Badge>
+                                )}
+                              </div>
+                              <p className="tabular-nums mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                                {locale === "bn" ? "বকেয়া: " : "Due: "}
+                                <strong className="text-amber-800">
+                                  {formatBdt(item.total_outstanding_paisa, locale)}
+                                </strong>
+                                {` · ${item.overdue_months.join(", ")} · ${item.tenant_phone}`}
+                              </p>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1.5">
+                              {item.tenant_phone && (
+                                <a
+                                  href={buildWhatsAppShareUrl(item.tenant_phone, draftMsg)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  title={locale === "bn" ? "WhatsApp তাগাদা" : "Send via WhatsApp"}
+                                  aria-label={`WhatsApp — ${item.tenant_name}`}
+                                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                </a>
+                              )}
+                              <Button
+                                variant="subtle"
+                                size="sm"
+                                onClick={() =>
+                                  onOpenSms({
+                                    tenantId: item.tenant_id,
+                                    tenantName: item.tenant_name,
+                                    phoneE164: item.tenant_phone,
+                                    templateType: "rent_reminder",
+                                    initialMessage: draftMsg
+                                  })
+                                }
+                              >
+                                <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>{locale === "bn" ? "যাচাই ও SMS" : "Review SMS"}</span>
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* Filters & Search Toolbar */}
               <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">

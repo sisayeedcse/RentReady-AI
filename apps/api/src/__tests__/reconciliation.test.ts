@@ -1,11 +1,16 @@
+import { isBanglalinkPrefix } from "@rentready/shared";
 import { describe, expect, it } from "vitest";
 import { createApiApp } from "../app.js";
 import {
+  buildAnnualTaxReport,
   buildMonthlyOwnerReport,
+  buildOverdueReminderQueue,
   detectPaymentWarnings,
   type ExistingPaymentSnapshot,
   getMonthDateRange
 } from "../modules/finance/reconciliation.js";
+import { buildRentReminderSms } from "../modules/notifications/applink.js";
+import { selectSmsProviderRoute } from "../modules/notifications/router.js";
 
 const NOW_MS = Date.parse("2026-11-29T12:00:00Z");
 
@@ -202,5 +207,95 @@ describe("Monthly Owner Report Engine (Integer Paisa)", () => {
       const res = await app.request(path, { method });
       expect(res.status).toBe(401);
     }
+  });
+
+  it("computes 12-month Annual Tax Report, Overdue Reminder Queue (with 72h cooldown), and Multi-Operator SMS Routing", () => {
+    const annual = buildAnnualTaxReport({
+      year: "2026",
+      property: { id: "prop-1", name: "Shanti Nibash", address: "Dhaka", city: "Dhaka" },
+      units: [
+        { id: "u1", status: "occupied" },
+        { id: "u2", status: "vacant" }
+      ],
+      obligations: [
+        {
+          billing_month: "2026-01-01",
+          amount_due_paisa: 1_200_000,
+          allocated_paisa: 1_200_000,
+          outstanding_paisa: 0
+        },
+        {
+          billing_month: "2026-11-01",
+          amount_due_paisa: 1_200_000,
+          allocated_paisa: 800_000,
+          outstanding_paisa: 400_000
+        }
+      ],
+      expenses: [
+        { incurred_on: "2026-01-12", category_name: "Plumbing", amount_paisa: 100_000 },
+        { incurred_on: "2026-11-18", category_name: "Plumbing", amount_paisa: 50_000 }
+      ],
+      generatedAtIso: "2026-11-29T12:00:00Z"
+    });
+    expect(annual.monthly_breakdown).toHaveLength(12);
+    expect(annual.financials.collected_rent_paisa).toBe(2_000_000);
+    expect(annual.financials.total_expenses_paisa).toBe(150_000);
+    expect(annual.financials.net_taxable_income_paisa).toBe(1_850_000);
+
+    const queue = buildOverdueReminderQueue({
+      obligations: [
+        {
+          tenancy_id: "ten-1",
+          tenant_id: "t-1",
+          tenant_name: "Rahim Uddin",
+          tenant_phone: "+8801959979376",
+          unit_code: "3B",
+          billing_month: "2026-10-01",
+          due_date: "2026-10-05",
+          outstanding_paisa: 400_000
+        },
+        {
+          tenancy_id: "ten-1",
+          tenant_id: "t-1",
+          tenant_name: "Rahim Uddin",
+          tenant_phone: "+8801959979376",
+          unit_code: "3B",
+          billing_month: "2026-11-01",
+          due_date: "2026-11-05",
+          outstanding_paisa: 1_200_000
+        }
+      ],
+      recentNotifications: [
+        {
+          tenant_id: "t-1",
+          created_at: "2026-11-28T12:00:00Z",
+          template_type: "rent_reminder",
+          status: "sent"
+        }
+      ],
+      isBanglalinkFn: isBanglalinkPrefix,
+      buildDraftFn: buildRentReminderSms,
+      nowMs: NOW_MS
+    });
+    expect(queue).toHaveLength(1);
+    expect(queue[0]?.total_outstanding_paisa).toBe(1_600_000);
+    expect(queue[0]?.overdue_months).toEqual(["2026-10", "2026-11"]);
+    expect(queue[0]?.is_banglalink).toBe(true);
+    expect(queue[0]?.reminded_recently).toBe(true);
+
+    // SMS Router routes Banglalink to AppLink and non-BL to BD aggregator only when HTTPS gateway configured
+    expect(
+      selectSmsProviderRoute("+8801959979376", {
+        bdSmsGatewayUrl: "https://sms.example.com/send",
+        bdSmsApiKey: "key"
+      })
+    ).toBe("applink");
+    expect(
+      selectSmsProviderRoute("+8801711000111", {
+        bdSmsGatewayUrl: "https://sms.example.com/send",
+        bdSmsApiKey: "key"
+      })
+    ).toBe("bd_aggregator");
+    expect(selectSmsProviderRoute("+8801711000111", {})).toBe("applink");
   });
 });

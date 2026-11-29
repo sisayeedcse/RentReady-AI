@@ -114,6 +114,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
+  const [closureRequestedAt, setClosureRequestedAt] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   // Supabase PASSWORD_RECOVERY flow state
@@ -162,6 +163,7 @@ export function App() {
           setProfileName(res.data.full_name);
         }
         setProfilePhone(res.data?.phone_e164 ?? "");
+        setClosureRequestedAt(res.data?.closure_requested_at ?? null);
         if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
           setLocale(res.data.preferred_lang);
         }
@@ -944,8 +946,19 @@ export function App() {
             email={userEmail}
             initialName={cleanUserName}
             initialPhone={profilePhone}
+            closureRequestedAt={closureRequestedAt}
             onClose={() => setSettingsOpen(false)}
             onToast={showToast}
+            onClosureRequested={(ts) => {
+              setClosureRequestedAt(ts);
+              setSettingsOpen(false);
+              showToast(
+                locale === "bn"
+                  ? "অ্যাকাউন্ট বন্ধের অনুরোধ (PDPA) সফলভাবে নথিভুক্ত হয়েছে।"
+                  : "Account closure request recorded (30-day PDPA cooling-off)."
+              );
+              void handleSignOut();
+            }}
             onSaved={(updated) => {
               setProfileName(updated.full_name);
               setProfilePhone(updated.phone_e164 ?? "");

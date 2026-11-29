@@ -1,7 +1,7 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { sendApplinkSms } from "./applink.js";
+import { requestApplinkOtp, sendApplinkSms, verifyApplinkOtp } from "./applink.js";
 import { MAX_TIMESTAMP_SKEW_SECONDS, verifyRelaySignature } from "./hmac.js";
 
 const MAX_RELAY_BODY_BYTES = 16 * 1024; // 16 KB
@@ -15,6 +15,18 @@ const RelaySmsBodySchema = z.object({
     .min(1)
     .max(10),
   deliveryStatusRequest: z.enum(["0", "1"]).optional().default("1")
+});
+
+const RelayOtpRequestBodySchema = z.object({
+  subscriberId: z
+    .string()
+    .regex(/^tel:\+8801[49]\d{8}$/, "AppLink OTP requires a Banglalink number (tel:+88019... or tel:+88014...)"),
+  applicationHash: z.string().trim().max(64).optional()
+});
+
+const RelayOtpVerifyBodySchema = z.object({
+  referenceNo: z.string().trim().min(3).max(120),
+  otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits")
 });
 
 export interface RelayConfig {
@@ -70,10 +82,11 @@ export function createRelayApp(config: RelayConfig): Hono {
     });
   });
 
-  app.post("/relay/applink/sms/send", async (c) => {
+  async function verifyAuthenticatedRelayJson(
+    c: Context
+  ): Promise<{ ok: true; json: unknown } | { ok: false; response: Response }> {
     const now = getNow();
 
-    // Sliding-window rate limit
     const clientIp =
       c.req.header("cf-connecting-ip") ??
       c.req.header("x-forwarded-for")?.split(",")[0]?.trim() ??
@@ -82,20 +95,19 @@ export function createRelayApp(config: RelayConfig): Hono {
     if (bucket.length >= maxPerMinute) {
       logRelayEvent("warn", "relay_rate_limited", { client_ip: clientIp });
       c.header("Retry-After", "60");
-      return c.json({ ok: false, error: "Too many relay requests" }, 429);
+      return { ok: false, response: c.json({ ok: false, error: "Too many relay requests" }, 429) };
     }
     bucket.push(now);
     rateBuckets.set(clientIp, bucket);
 
-    // Body size limit check before reading full payload
     const contentLengthHeader = c.req.header("content-length");
     if (contentLengthHeader && Number(contentLengthHeader) > MAX_RELAY_BODY_BYTES) {
-      return c.json({ ok: false, error: "Payload too large" }, 413);
+      return { ok: false, response: c.json({ ok: false, error: "Payload too large" }, 413) };
     }
 
     const rawBody = await c.req.text();
     if (Buffer.byteLength(rawBody, "utf8") > MAX_RELAY_BODY_BYTES) {
-      return c.json({ ok: false, error: "Payload too large" }, 413);
+      return { ok: false, response: c.json({ ok: false, error: "Payload too large" }, 413) };
     }
 
     const sigCheck = verifyRelaySignature({
@@ -109,27 +121,33 @@ export function createRelayApp(config: RelayConfig): Hono {
 
     if (!sigCheck.ok) {
       logRelayEvent("warn", "relay_auth_failed", { reason: sigCheck.error, client_ip: clientIp });
-      return c.json({ ok: false, error: sigCheck.error }, 401);
+      return { ok: false, response: c.json({ ok: false, error: sigCheck.error }, 401) };
     }
 
-    // Prune expired replay entries and reject replayed requests within window
     for (const [key, exp] of seenSignatures.entries()) {
       if (exp <= now) seenSignatures.delete(key);
     }
     if (seenSignatures.has(sigCheck.replayKey)) {
       logRelayEvent("warn", "relay_replay_rejected", { client_ip: clientIp });
-      return c.json({ ok: false, error: "Replayed relay request rejected" }, 401);
+      return {
+        ok: false,
+        response: c.json({ ok: false, error: "Replayed relay request rejected" }, 401)
+      };
     }
     seenSignatures.set(sigCheck.replayKey, now + REPLAY_TTL_MS);
 
-    let parsedJson: unknown;
     try {
-      parsedJson = JSON.parse(rawBody);
+      return { ok: true, json: JSON.parse(rawBody) };
     } catch {
-      return c.json({ ok: false, error: "Invalid JSON body" }, 400);
+      return { ok: false, response: c.json({ ok: false, error: "Invalid JSON body" }, 400) };
     }
+  }
 
-    const validated = RelaySmsBodySchema.safeParse(parsedJson);
+  app.post("/relay/applink/sms/send", async (c) => {
+    const auth = await verifyAuthenticatedRelayJson(c);
+    if (!auth.ok) return auth.response;
+
+    const validated = RelaySmsBodySchema.safeParse(auth.json);
     if (!validated.success) {
       return c.json(
         { ok: false, error: "Validation failed", details: z.flattenError(validated.error) },
@@ -153,6 +171,64 @@ export function createRelayApp(config: RelayConfig): Hono {
     });
 
     // Return sanitized provider status (NEVER echoes credentials)
+    return c.json(result, result.ok ? 200 : 502);
+  });
+
+  app.post("/relay/applink/otp/request", async (c) => {
+    const auth = await verifyAuthenticatedRelayJson(c);
+    if (!auth.ok) return auth.response;
+
+    const validated = RelayOtpRequestBodySchema.safeParse(auth.json);
+    if (!validated.success) {
+      return c.json(
+        { ok: false, error: "Validation failed", details: z.flattenError(validated.error) },
+        400
+      );
+    }
+
+    const result = await requestApplinkOtp({
+      applicationId: config.applicationId,
+      password: config.password,
+      payload: validated.data,
+      fetchImpl: config.fetchImpl
+    });
+
+    logRelayEvent(result.ok ? "info" : "warn", "applink_otp_requested", {
+      ok: result.ok,
+      status_code: result.statusCode,
+      error_category: result.errorCategory,
+      has_reference: Boolean(result.referenceNo)
+    });
+
+    return c.json(result, result.ok ? 200 : 502);
+  });
+
+  app.post("/relay/applink/otp/verify", async (c) => {
+    const auth = await verifyAuthenticatedRelayJson(c);
+    if (!auth.ok) return auth.response;
+
+    const validated = RelayOtpVerifyBodySchema.safeParse(auth.json);
+    if (!validated.success) {
+      return c.json(
+        { ok: false, error: "Validation failed", details: z.flattenError(validated.error) },
+        400
+      );
+    }
+
+    const result = await verifyApplinkOtp({
+      applicationId: config.applicationId,
+      password: config.password,
+      payload: validated.data,
+      fetchImpl: config.fetchImpl
+    });
+
+    // NEVER log the OTP digits
+    logRelayEvent(result.ok ? "info" : "warn", "applink_otp_verified", {
+      ok: result.ok,
+      status_code: result.statusCode,
+      error_category: result.errorCategory
+    });
+
     return c.json(result, result.ok ? 200 : 502);
   });
 

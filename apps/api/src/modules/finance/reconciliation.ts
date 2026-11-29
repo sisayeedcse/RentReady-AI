@@ -343,3 +343,309 @@ export function buildMonthlyOwnerReport(params: {
     expenses: params.expenses
   };
 }
+
+export interface AnnualTaxReport {
+  reporting_year: string;
+  period_start: string;
+  period_end: string;
+  generated_at_iso: string;
+  property: {
+    id: string;
+    name: string;
+    address: string;
+    city: string;
+  };
+  occupancy: {
+    total_units: number;
+    occupied_units: number;
+    vacant_units: number;
+    occupancy_rate_pct: number;
+  };
+  financials: {
+    expected_rent_paisa: number;
+    collected_rent_paisa: number;
+    outstanding_paisa: number;
+    total_expenses_paisa: number;
+    net_taxable_income_paisa: number;
+    collection_rate_pct: number;
+  };
+  monthly_breakdown: Array<{
+    month: string;
+    billed_paisa: number;
+    collected_paisa: number;
+    outstanding_paisa: number;
+    expenses_paisa: number;
+    net_income_paisa: number;
+  }>;
+  expense_by_category: Array<{
+    category_name: string;
+    total_paisa: number;
+    count: number;
+  }>;
+}
+
+export function buildAnnualTaxReport(params: {
+  year: string;
+  property: { id: string; name: string; address: string; city: string };
+  units: Array<{ id: string; status: string }>;
+  obligations: Array<{
+    billing_month: string;
+    amount_due_paisa: number;
+    allocated_paisa: number;
+    outstanding_paisa: number;
+  }>;
+  expenses: Array<{
+    incurred_on: string;
+    category_name: string;
+    amount_paisa: number;
+  }>;
+  generatedAtIso?: string;
+}): AnnualTaxReport {
+  const totalUnits = params.units.length;
+  const occupiedUnits = params.units.filter((u) => u.status === "occupied").length;
+  const vacantUnits = Math.max(0, totalUnits - occupiedUnits);
+  const occupancyRatePct = totalUnits > 0 ? Math.round((occupiedUnits / totalUnits) * 100) : 0;
+
+  const months = Array.from({ length: 12 }, (_, idx) => {
+    const mm = String(idx + 1).padStart(2, "0");
+    return `${params.year}-${mm}`;
+  });
+
+  const monthMap = new Map(
+    months.map((m) => [
+      m,
+      {
+        month: m,
+        billed_paisa: 0,
+        collected_paisa: 0,
+        outstanding_paisa: 0,
+        expenses_paisa: 0,
+        net_income_paisa: 0
+      }
+    ])
+  );
+
+  let expectedRentPaisa = 0;
+  let collectedRentPaisa = 0;
+  let outstandingPaisa = 0;
+
+  for (const ob of params.obligations) {
+    const ym = ob.billing_month.slice(0, 7);
+    const billed = Number(ob.amount_due_paisa ?? 0);
+    const collected = Number(ob.allocated_paisa ?? 0);
+    const out = Number(ob.outstanding_paisa ?? 0);
+    expectedRentPaisa += billed;
+    collectedRentPaisa += collected;
+    outstandingPaisa += out;
+
+    const row = monthMap.get(ym);
+    if (row) {
+      row.billed_paisa += billed;
+      row.collected_paisa += collected;
+      row.outstanding_paisa += out;
+    }
+  }
+
+  let totalExpensesPaisa = 0;
+  const catMap = new Map<string, { total_paisa: number; count: number }>();
+  for (const ex of params.expenses) {
+    const ym = ex.incurred_on.slice(0, 7);
+    const amt = Number(ex.amount_paisa ?? 0);
+    totalExpensesPaisa += amt;
+
+    const row = monthMap.get(ym);
+    if (row) {
+      row.expenses_paisa += amt;
+    }
+
+    const prev = catMap.get(ex.category_name) ?? { total_paisa: 0, count: 0 };
+    catMap.set(ex.category_name, {
+      total_paisa: prev.total_paisa + amt,
+      count: prev.count + 1
+    });
+  }
+
+  const monthlyBreakdown = months.map((m) => {
+    const row = monthMap.get(m)!;
+    return {
+      ...row,
+      net_income_paisa: row.collected_paisa - row.expenses_paisa
+    };
+  });
+
+  const expenseByCategory = Array.from(catMap.entries())
+    .map(([category_name, stats]) => ({
+      category_name,
+      total_paisa: stats.total_paisa,
+      count: stats.count
+    }))
+    .sort((a, b) => b.total_paisa - a.total_paisa);
+
+  const netTaxableIncomePaisa = collectedRentPaisa - totalExpensesPaisa;
+  const collectionRatePct =
+    expectedRentPaisa > 0 ? Math.min(100, Math.round((collectedRentPaisa / expectedRentPaisa) * 100)) : 0;
+
+  return {
+    reporting_year: params.year,
+    period_start: `${params.year}-01-01`,
+    period_end: `${params.year}-12-31`,
+    generated_at_iso: params.generatedAtIso ?? new Date().toISOString(),
+    property: params.property,
+    occupancy: {
+      total_units: totalUnits,
+      occupied_units: occupiedUnits,
+      vacant_units: vacantUnits,
+      occupancy_rate_pct: occupancyRatePct
+    },
+    financials: {
+      expected_rent_paisa: expectedRentPaisa,
+      collected_rent_paisa: collectedRentPaisa,
+      outstanding_paisa: outstandingPaisa,
+      total_expenses_paisa: totalExpensesPaisa,
+      net_taxable_income_paisa: netTaxableIncomePaisa,
+      collection_rate_pct: collectionRatePct
+    },
+    monthly_breakdown: monthlyBreakdown,
+    expense_by_category: expenseByCategory
+  };
+}
+
+export interface OverdueReminderDraftItem {
+  tenancy_id: string;
+  tenant_id: string;
+  tenant_name: string;
+  tenant_phone: string;
+  unit_code: string;
+  property_name: string;
+  overdue_months: string[];
+  oldest_due_date: string;
+  total_outstanding_paisa: number;
+  is_banglalink: boolean;
+  reminded_recently: boolean;
+  last_reminded_at: string | null;
+  draft_bn: string;
+  draft_en: string;
+}
+
+export function buildOverdueReminderQueue(params: {
+  obligations: Array<{
+    tenancy_id: string;
+    tenant_id: string;
+    tenant_name: string;
+    tenant_phone: string;
+    unit_code: string;
+    property_name?: string;
+    billing_month: string;
+    due_date: string;
+    outstanding_paisa: number;
+  }>;
+  recentNotifications: Array<{
+    tenant_id: string;
+    created_at: string;
+    template_type?: string;
+    status?: string;
+  }>;
+  isBanglalinkFn: (phone: string) => boolean;
+  buildDraftFn: (p: {
+    tenantName: string;
+    unitCode: string;
+    outstandingPaisa: number;
+    billingMonth: string;
+    language: "bn" | "en";
+  }) => string;
+  nowMs?: number;
+  cooldownHours?: number;
+}): OverdueReminderDraftItem[] {
+  const nowMs = params.nowMs ?? Date.now();
+  const cooldownMs = (params.cooldownHours ?? 72) * 60 * 60 * 1000;
+
+  const lastRemindedByTenant = new Map<string, string>();
+  for (const n of params.recentNotifications) {
+    if (n.status && n.status !== "sent") continue;
+    if (n.template_type && n.template_type !== "rent_reminder") continue;
+    const prev = lastRemindedByTenant.get(n.tenant_id);
+    if (!prev || n.created_at > prev) {
+      lastRemindedByTenant.set(n.tenant_id, n.created_at);
+    }
+  }
+
+  const grouped = new Map<
+    string,
+    {
+      tenancy_id: string;
+      tenant_id: string;
+      tenant_name: string;
+      tenant_phone: string;
+      unit_code: string;
+      property_name: string;
+      overdue_months: Set<string>;
+      oldest_due_date: string;
+      total_outstanding_paisa: number;
+    }
+  >();
+
+  for (const ob of params.obligations) {
+    const out = Number(ob.outstanding_paisa ?? 0);
+    if (out <= 0) continue;
+    const existing = grouped.get(ob.tenancy_id);
+    const ym = ob.billing_month.slice(0, 7);
+    if (!existing) {
+      grouped.set(ob.tenancy_id, {
+        tenancy_id: ob.tenancy_id,
+        tenant_id: ob.tenant_id,
+        tenant_name: ob.tenant_name,
+        tenant_phone: ob.tenant_phone,
+        unit_code: ob.unit_code,
+        property_name: ob.property_name ?? "",
+        overdue_months: new Set([ym]),
+        oldest_due_date: ob.due_date,
+        total_outstanding_paisa: out
+      });
+    } else {
+      existing.overdue_months.add(ym);
+      if (ob.due_date < existing.oldest_due_date) {
+        existing.oldest_due_date = ob.due_date;
+      }
+      existing.total_outstanding_paisa += out;
+    }
+  }
+
+  return Array.from(grouped.values())
+    .map((g) => {
+      const sortedMonths = Array.from(g.overdue_months).sort();
+      const periodLabel = sortedMonths.join(", ");
+      const lastRem = lastRemindedByTenant.get(g.tenant_id) ?? null;
+      const lastMs = lastRem ? Date.parse(lastRem) : Number.NaN;
+      const remindedRecently = Number.isFinite(lastMs) && nowMs - lastMs <= cooldownMs;
+
+      return {
+        tenancy_id: g.tenancy_id,
+        tenant_id: g.tenant_id,
+        tenant_name: g.tenant_name,
+        tenant_phone: g.tenant_phone,
+        unit_code: g.unit_code,
+        property_name: g.property_name,
+        overdue_months: sortedMonths,
+        oldest_due_date: g.oldest_due_date,
+        total_outstanding_paisa: g.total_outstanding_paisa,
+        is_banglalink: params.isBanglalinkFn(g.tenant_phone),
+        reminded_recently: remindedRecently,
+        last_reminded_at: lastRem,
+        draft_bn: params.buildDraftFn({
+          tenantName: g.tenant_name,
+          unitCode: g.unit_code,
+          outstandingPaisa: g.total_outstanding_paisa,
+          billingMonth: periodLabel,
+          language: "bn"
+        }),
+        draft_en: params.buildDraftFn({
+          tenantName: g.tenant_name,
+          unitCode: g.unit_code,
+          outstandingPaisa: g.total_outstanding_paisa,
+          billingMonth: periodLabel,
+          language: "en"
+        })
+      };
+    })
+    .sort((a, b) => b.total_outstanding_paisa - a.total_outstanding_paisa);
+}

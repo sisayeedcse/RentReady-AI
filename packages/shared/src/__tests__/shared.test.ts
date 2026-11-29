@@ -19,12 +19,15 @@ import {
   GenerateObligationsSchema,
   MAX_SAFE_AMOUNT_PAISA,
   RecordPaymentRequestSchema,
+  RequestAccountClosureSchema,
+  RequestOtpSchema,
   UpdateDepositSchema,
   UpdateObligationUtilitySchema,
   UpdateProfileSchema,
   UpdatePropertySchema,
   UpdateTenantSchema,
-  UpdateUnitSchema
+  UpdateUnitSchema,
+  VerifyOtpSchema
 } from "../schemas/domain.js";
 
 describe("money helpers (exact integer paisa)", () => {
@@ -246,5 +249,17 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
         idempotency_key: "mexp-key-12345"
       }).success
     ).toBe(true);
+
+    expect(
+      RequestAccountClosureSchema.safeParse({
+        confirm_phrase: "CLOSE MY ACCOUNT",
+        reason: "Sold property"
+      }).success
+    ).toBe(true);
+    expect(RequestAccountClosureSchema.safeParse({ confirm_phrase: "delete" }).success).toBe(false);
+
+    expect(RequestOtpSchema.safeParse({ phone: "01959979376" }).success).toBe(true);
+    expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456" }).success).toBe(true);
+    expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "abc" }).success).toBe(false);
   });
 });

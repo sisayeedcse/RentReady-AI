@@ -1,11 +1,12 @@
 import { getDhakaDateString } from "@rentready/shared/date";
-import { Download, Mail, Phone, Settings, ShieldCheck, User } from "lucide-react";
+import { AlertTriangle, Download, Mail, Phone, Settings, ShieldCheck, User } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "../../components/ui/Button";
-import { Field, Input } from "../../components/ui/Input";
+import { Field, Input, Textarea } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
 import { AlertBanner } from "../../components/ui/States";
 import { apiFetch } from "../../lib/api";
+import { formatDhakaDateTime } from "../../lib/format";
 import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
 import { supabase } from "../../lib/supabase";
@@ -15,6 +16,7 @@ export interface ProfileData {
   full_name: string;
   phone_e164: string | null;
   preferred_lang?: Locale;
+  closure_requested_at?: string | null;
 }
 
 export function ProfileSettingsModal({
@@ -24,8 +26,10 @@ export function ProfileSettingsModal({
   email,
   initialName,
   initialPhone,
+  closureRequestedAt,
   onClose,
   onSaved,
+  onClosureRequested,
   onToast
 }: {
   open: boolean;
@@ -34,20 +38,29 @@ export function ProfileSettingsModal({
   email: string;
   initialName: string;
   initialPhone: string;
+  closureRequestedAt?: string | null;
   onClose: () => void;
   onSaved: (profile: ProfileData) => void;
+  onClosureRequested?: (requestedAt: string) => void;
   onToast?: (msg: string) => void;
 }) {
   const [fullName, setFullName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [showClosureBox, setShowClosureBox] = useState(false);
+  const [closurePhrase, setClosurePhrase] = useState("");
+  const [closureReason, setClosureReason] = useState("");
+  const [submittingClosure, setSubmittingClosure] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setFullName(initialName);
     setPhone(initialPhone);
+    setShowClosureBox(false);
+    setClosurePhrase("");
+    setClosureReason("");
     setError(null);
   }, [open, initialName, initialPhone]);
 
@@ -105,6 +118,31 @@ export function ProfileSettingsModal({
       setError(toFriendlyError(err, locale));
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function handleRequestClosure(e: React.FormEvent) {
+    e.preventDefault();
+    if (closurePhrase.trim() !== "CLOSE MY ACCOUNT") return;
+    setSubmittingClosure(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{ closure_requested_at: string }>(
+        "/api/account/request-closure",
+        accessToken,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            confirm_phrase: "CLOSE MY ACCOUNT",
+            reason: closureReason.trim() || undefined
+          })
+        }
+      );
+      onClosureRequested?.(res.closure_requested_at);
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSubmittingClosure(false);
     }
   }
 
@@ -220,6 +258,92 @@ export function ProfileSettingsModal({
               {locale === "bn" ? "আমার সব ডেটা এক্সপোর্ট করুন (JSON)" : "Export All My Data (JSON)"}
             </Button>
           </div>
+        </div>
+
+        {/* PDPA Self-Service Account Closure Request */}
+        <div className="mt-3 rounded-xl border border-rose-200/80 bg-rose-50/50 p-3.5">
+          {closureRequestedAt ? (
+            <div className="flex items-start gap-2 text-xs text-rose-900">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
+              <div>
+                <p className="font-bold">
+                  {locale === "bn"
+                    ? "অ্যাকাউন্ট বন্ধের অনুরোধ প্রক্রিয়াধীন"
+                    : "Account Closure Request Pending"}
+                </p>
+                <p className="mt-0.5 text-[11px] leading-relaxed">
+                  {locale === "bn"
+                    ? `অনুরোধের সময়: ${formatDhakaDateTime(closureRequestedAt, locale)} (৩০ দিনের কুলিং-অফ পিরিয়ড)।`
+                    : `Requested on ${formatDhakaDateTime(closureRequestedAt, locale)} (30-day PDPA cooling-off window).`}
+                </p>
+              </div>
+            </div>
+          ) : !showClosureBox ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs">
+                <p className="font-bold text-rose-900">
+                  {locale === "bn" ? "অ্যাকাউন্ট বন্ধের অনুরোধ" : "Request Account Closure"}
+                </p>
+                <p className="text-[11px] text-rose-800/80">
+                  {locale === "bn"
+                    ? "অনুরোধের আগে উপরের JSON ব্যাকআপ ডাউনলোড করে নিন।"
+                    : "Export your JSON backup above before requesting closure."}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowClosureBox(true)}
+                className="text-rose-700! hover:bg-rose-100!"
+              >
+                {locale === "bn" ? "বন্ধের অনুরোধ" : "Request Closure"}
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleRequestClosure} className="space-y-3">
+              <p className="text-xs font-bold text-rose-900">
+                {locale === "bn"
+                  ? 'নিশ্চিত করতে নিচে ইংরেজিতে "CLOSE MY ACCOUNT" লিখুন'
+                  : 'Type "CLOSE MY ACCOUNT" to confirm PDPA closure request'}
+              </p>
+              <Input
+                type="text"
+                value={closurePhrase}
+                onChange={(e) => setClosurePhrase(e.target.value)}
+                placeholder="CLOSE MY ACCOUNT"
+                className="font-mono text-xs!"
+              />
+              <Textarea
+                rows={2}
+                maxLength={500}
+                value={closureReason}
+                onChange={(e) => setClosureReason(e.target.value)}
+                placeholder={
+                  locale === "bn" ? "বন্ধ করার কারণ (ঐচ্ছিক)..." : "Optional reason for closing..."
+                }
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowClosureBox(false)}
+                >
+                  {t(locale, "cancel")}
+                </Button>
+                <Button
+                  type="submit"
+                  variant="danger"
+                  size="sm"
+                  loading={submittingClosure}
+                  disabled={closurePhrase.trim() !== "CLOSE MY ACCOUNT"}
+                >
+                  {locale === "bn" ? "অনুরোধ জমা ও লগআউট" : "Submit Closure & Sign Out"}
+                </Button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </Modal>

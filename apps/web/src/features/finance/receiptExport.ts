@@ -89,6 +89,46 @@ export interface MonthlyOwnerReportData {
   }>;
 }
 
+export interface AnnualTaxReportData {
+  reporting_year: string;
+  period_start: string;
+  period_end: string;
+  generated_at_iso: string;
+  property: {
+    id: string;
+    name: string;
+    address: string;
+    city: string;
+  };
+  occupancy: {
+    total_units: number;
+    occupied_units: number;
+    vacant_units: number;
+    occupancy_rate_pct: number;
+  };
+  financials: {
+    expected_rent_paisa: number;
+    collected_rent_paisa: number;
+    outstanding_paisa: number;
+    total_expenses_paisa: number;
+    net_taxable_income_paisa: number;
+    collection_rate_pct: number;
+  };
+  monthly_breakdown: Array<{
+    month: string;
+    billed_paisa: number;
+    collected_paisa: number;
+    outstanding_paisa: number;
+    expenses_paisa: number;
+    net_income_paisa: number;
+  }>;
+  expense_by_category: Array<{
+    category_name: string;
+    total_paisa: number;
+    count: number;
+  }>;
+}
+
 export interface ReconcilePaymentInput {
   id: string;
   amount_paisa: number;
@@ -543,6 +583,171 @@ export function buildPrintableOwnerReportHtml(
 
     <div class="foot">
       <span>${locale === "bn" ? "RentReady AI অপরিবর্তনীয় লেজার থেকে তৈরি" : "Generated from RentReady AI Immutable Ledger"}</span>
+      <span>${escapeHtml(formatDhakaDateTime(report.generated_at_iso, locale))} (BST)</span>
+    </div>
+  </div>
+</body>
+</html>`;
+}
+
+export function buildAnnualTaxReportCsv(report: AnnualTaxReportData): string {
+  const rows: Array<Array<string | number>> = [
+    ["RentReady AI — Annual Rental Income & Tax Statement"],
+    ["Building / Property", report.property.name],
+    ["Address", `${report.property.address}${report.property.city ? `, ${report.property.city}` : ""}`],
+    ["Tax Year", `${report.reporting_year} (${report.period_start} to ${report.period_end})`],
+    ["Generated At (UTC)", report.generated_at_iso],
+    [],
+    ["ANNUAL SUMMARY", "VALUE"],
+    ["Total Units", report.occupancy.total_units],
+    ["Occupied Units", report.occupancy.occupied_units],
+    ["Occupancy Rate (%)", `${report.occupancy.occupancy_rate_pct}%`],
+    ["Total Rent Billed (BDT)", paisaToBdtString(report.financials.expected_rent_paisa)],
+    ["Gross Rent Collected (BDT)", paisaToBdtString(report.financials.collected_rent_paisa)],
+    ["Year-End Outstanding Dues (BDT)", paisaToBdtString(report.financials.outstanding_paisa)],
+    ["Collection Rate (%)", `${report.financials.collection_rate_pct}%`],
+    ["Deductible Operating Expenses (BDT)", paisaToBdtString(report.financials.total_expenses_paisa)],
+    ["Net Taxable Rental Income (BDT)", paisaToBdtString(report.financials.net_taxable_income_paisa)],
+    [],
+    [
+      "MONTHLY CASHFLOW",
+      "Month",
+      "Billed (BDT)",
+      "Collected (BDT)",
+      "Outstanding (BDT)",
+      "Expenses (BDT)",
+      "Net Income (BDT)"
+    ],
+    ...report.monthly_breakdown.map((m) => [
+      "",
+      m.month,
+      paisaToBdtString(m.billed_paisa),
+      paisaToBdtString(m.collected_paisa),
+      paisaToBdtString(m.outstanding_paisa),
+      paisaToBdtString(m.expenses_paisa),
+      paisaToBdtString(m.net_income_paisa)
+    ]),
+    [],
+    ["EXPENSE DEDUCTIONS BY CATEGORY", "Category", "Entries", "Total (BDT)"],
+    ...report.expense_by_category.map((c) => [
+      "",
+      c.category_name,
+      c.count,
+      paisaToBdtString(c.total_paisa)
+    ])
+  ];
+
+  return `\uFEFF${rows.map((r) => r.map(escapeCsvCell).join(",")).join("\r\n")}`;
+}
+
+export function buildPrintableAnnualTaxReportHtml(
+  report: AnnualTaxReportData,
+  locale: Locale,
+  ownerName?: string
+): string {
+  const netColor = report.financials.net_taxable_income_paisa >= 0 ? "#046c4e" : "#be123c";
+
+  const monthRowsHtml = report.monthly_breakdown
+    .map(
+      (m) => `<tr>
+      <td><strong>${escapeHtml(formatBillingMonth(m.month, locale))}</strong></td>
+      <td class="num">${escapeHtml(formatBdt(m.billed_paisa, locale))}</td>
+      <td class="num" style="color:#046c4e;">${escapeHtml(formatBdt(m.collected_paisa, locale))}</td>
+      <td class="num" style="color:${m.outstanding_paisa > 0 ? "#b45309" : "#64748b"};">${escapeHtml(formatBdt(m.outstanding_paisa, locale))}</td>
+      <td class="num" style="color:#be123c;">${escapeHtml(formatBdt(m.expenses_paisa, locale))}</td>
+      <td class="num" style="font-weight:700;color:${m.net_income_paisa >= 0 ? "#046c4e" : "#be123c"};">${escapeHtml(formatBdt(m.net_income_paisa, locale))}</td>
+    </tr>`
+    )
+    .join("");
+
+  const catRowsHtml =
+    report.expense_by_category.length === 0
+      ? `<tr><td colspan="3" style="text-align:center;color:#64748b;padding:12px;">${locale === "bn" ? "এই বছরে কোনো খরচ নেই" : "No deductible expenses recorded for this year"}</td></tr>`
+      : report.expense_by_category
+          .map(
+            (c) => `<tr>
+        <td>${escapeHtml(c.category_name)}</td>
+        <td class="num">${c.count}</td>
+        <td class="num" style="color:#be123c;font-weight:700;">${escapeHtml(formatBdt(c.total_paisa, locale))}</td>
+      </tr>`
+          )
+          .join("");
+
+  return `<!doctype html>
+<html lang="${locale}">
+<head>
+  <meta charset="utf-8" />
+  <title>Annual Tax Statement — ${escapeHtml(report.property.name)} (${escapeHtml(report.reporting_year)})</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; padding: 24px; background: #fff; }
+    .wrap { max-width: 820px; margin: 0 auto; }
+    .top { border-bottom: 2px solid #046c4e; padding-bottom: 14px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+    h1 { margin: 0; font-size: 20px; color: #0c231c; }
+    .meta { font-size: 12px; color: #475569; margin-top: 4px; }
+    .period-badge { display: inline-block; background: #ecfdf5; color: #046c4e; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+    .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .kpi-label { font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .kpi-val { font-size: 16px; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: #334155; margin: 18px 0 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th { text-align: left; background: #f1f5f9; padding: 7px 9px; font-size: 11px; color: #475569; border-bottom: 1px solid #cbd5e1; }
+    td { padding: 7px 9px; border-bottom: 1px solid #f1f5f9; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .foot { margin-top: 20px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; color: #64748b; display: flex; justify-content: space-between; }
+    @page { size: A4; margin: 14mm; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>RentReady AI — ${locale === "bn" ? "বার্ষিক আয় ও ট্যাক্স বিবরণী" : "Annual Rental Income & Tax Statement"}</h1>
+        <div class="meta"><strong>${escapeHtml(report.property.name)}</strong> · ${escapeHtml(report.property.address)}${ownerName ? ` · ${locale === "bn" ? "মালিক" : "Owner"}: ${escapeHtml(ownerName)}` : ""}</div>
+      </div>
+      <div style="text-align:right;">
+        <div class="period-badge">${locale === "bn" ? `বছর ${escapeHtml(report.reporting_year)}` : `Year ${escapeHtml(report.reporting_year)}`}</div>
+        <div class="meta">${escapeHtml(report.period_start)} → ${escapeHtml(report.period_end)}</div>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="kpi-label">${locale === "bn" ? "মোট আদায়" : "Gross Rent Collected"}</div><div class="kpi-val" style="color:#046c4e;">${escapeHtml(formatBdt(report.financials.collected_rent_paisa, locale))}</div></div>
+      <div class="kpi"><div class="kpi-label">${locale === "bn" ? "বকেয়া" : "Year-End Due"}</div><div class="kpi-val" style="color:#b45309;">${escapeHtml(formatBdt(report.financials.outstanding_paisa, locale))}</div></div>
+      <div class="kpi"><div class="kpi-label">${locale === "bn" ? "মোট খরচ" : "Deductible Expenses"}</div><div class="kpi-val" style="color:#be123c;">${escapeHtml(formatBdt(report.financials.total_expenses_paisa, locale))}</div></div>
+      <div class="kpi"><div class="kpi-label">${locale === "bn" ? "নিট করযোগ্য আয়" : "Net Taxable Income"}</div><div class="kpi-val" style="color:${netColor};">${escapeHtml(formatBdt(report.financials.net_taxable_income_paisa, locale))}</div></div>
+    </div>
+
+    <h2>${locale === "bn" ? "১২ মাসের আয়-ব্যয়ের হিসাব" : "12-Month Cashflow Breakdown"}</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>${locale === "bn" ? "মাস" : "Month"}</th>
+          <th class="num">${locale === "bn" ? "মোট বিল" : "Billed"}</th>
+          <th class="num">${locale === "bn" ? "আদায়" : "Collected"}</th>
+          <th class="num">${locale === "bn" ? "বকেয়া" : "Due"}</th>
+          <th class="num">${locale === "bn" ? "খরচ" : "Expenses"}</th>
+          <th class="num">${locale === "bn" ? "নিট আয়" : "Net Income"}</th>
+        </tr>
+      </thead>
+      <tbody>${monthRowsHtml}</tbody>
+    </table>
+
+    <h2>${locale === "bn" ? "খাতভিত্তিক বার্ষিক খরচ" : "Annual Expense Deductions by Category"}</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>${locale === "bn" ? "খাত" : "Category"}</th>
+          <th class="num">${locale === "bn" ? "সংখ্যা" : "Entries"}</th>
+          <th class="num">${locale === "bn" ? "মোট পরিমাণ" : "Total"}</th>
+        </tr>
+      </thead>
+      <tbody>${catRowsHtml}</tbody>
+    </table>
+
+    <div class="foot">
+      <span>${locale === "bn" ? "RentReady AI অপরিবর্তনীয় লেজার থেকে তৈরি (ট্যাক্স ও অডিট রেফারেন্স)" : "Generated from RentReady AI Immutable Ledger (Tax & Owner Statement Reference)"}</span>
       <span>${escapeHtml(formatDhakaDateTime(report.generated_at_iso, locale))} (BST)</span>
     </div>
   </div>

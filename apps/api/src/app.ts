@@ -18,6 +18,10 @@ export interface EnvBindings {
   GEMINI_MODEL?: string;
   APPLINK_RELAY_URL?: string;
   RELAY_SHARED_SECRET?: string;
+  APPLINK_OTP_ENABLED?: string;
+  BD_SMS_GATEWAY_URL?: string;
+  BD_SMS_API_KEY?: string;
+  BD_SMS_SENDER_ID?: string;
   ALLOWED_ORIGINS?: string;
   ALLOW_INSECURE_LOCAL_RELAY?: string;
   ASSETS?: Fetcher;

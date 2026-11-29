@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  type AnnualTaxReportData,
+  buildAnnualTaxReportCsv,
   buildOwnerReportCsv,
+  buildPrintableAnnualTaxReportHtml,
   buildPrintableReceiptHtml,
   buildReceiptNumber,
   buildWhatsAppShareUrl,
@@ -8,6 +11,7 @@ import {
   type ReconcilePaymentInput,
   reconcileReferenceStatement
 } from "../features/finance/receiptExport";
+import { scrubTelemetryPayload } from "../lib/telemetry";
 
 const SAMPLE_PAYMENTS: ReconcilePaymentInput[] = [
   {
@@ -124,5 +128,56 @@ describe("Digital Receipts, Reconciliation & Owner Report Export", () => {
     expect(csv).toContain("Net Operating Income (BDT),13000.00");
     // Formula cell MUST be neutralized with leading apostrophe
     expect(csv).toContain("'=HYPERLINK");
+  });
+
+  it("exports Annual Tax Pack CSV/HTML safely and scrubs PII from client telemetry payloads", () => {
+    const annual: AnnualTaxReportData = {
+      reporting_year: "2026",
+      period_start: "2026-01-01",
+      period_end: "2026-12-31",
+      generated_at_iso: "2026-11-29T12:00:00Z",
+      property: { id: "p1", name: "Shanti <Nibash>", address: "Dhaka", city: "Dhaka" },
+      occupancy: { total_units: 4, occupied_units: 3, vacant_units: 1, occupancy_rate_pct: 75 },
+      financials: {
+        expected_rent_paisa: 4_000_000,
+        collected_rent_paisa: 3_600_000,
+        outstanding_paisa: 400_000,
+        total_expenses_paisa: 300_000,
+        net_taxable_income_paisa: 3_300_000,
+        collection_rate_pct: 90
+      },
+      monthly_breakdown: [
+        {
+          month: "2026-11",
+          billed_paisa: 4_000_000,
+          collected_paisa: 3_600_000,
+          outstanding_paisa: 400_000,
+          expenses_paisa: 300_000,
+          net_income_paisa: 3_300_000
+        }
+      ],
+      expense_by_category: [{ category_name: "+Repair", total_paisa: 300_000, count: 2 }]
+    };
+
+    const csv = buildAnnualTaxReportCsv(annual);
+    expect(csv).toContain("Net Taxable Rental Income (BDT),33000.00");
+    expect(csv).toContain("'+Repair");
+
+    const html = buildPrintableAnnualTaxReportHtml(annual, "en", "Md. Kamal");
+    expect(html).not.toContain("<Nibash>");
+    expect(html).toContain("&lt;Nibash&gt;");
+
+    const scrubbed = scrubTelemetryPayload({
+      authorization: "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.abc123",
+      message: "Failed for +8801959979376 and owner@example.com",
+      transcript: "Flat 3B paid 8000",
+      otp: "123456"
+    }) as Record<string, string>;
+
+    expect(scrubbed.authorization).toBe("[REDACTED]");
+    expect(scrubbed.transcript).toBe("[REDACTED]");
+    expect(scrubbed.otp).toBe("[REDACTED]");
+    expect(scrubbed.message).not.toContain("01959979376");
+    expect(scrubbed.message).not.toContain("owner@example.com");
   });
 });

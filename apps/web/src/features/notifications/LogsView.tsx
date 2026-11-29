@@ -114,7 +114,9 @@ export function LogsView({ accessToken, locale }: { accessToken: string; locale:
         end_tenancy: "চুক্তি সমাপ্ত (বাসা ত্যাগ) করা হয়েছে",
         record_deposit: "জামানত (Deposit) জমা হয়েছে",
         update_deposit: "জামানত সমন্বয় / ফেরত হয়েছে",
-        export_account_data: "অ্যাকাউন্ট ডেটা এক্সপোর্ট (PDPA)"
+        export_account_data: "অ্যাকাউন্ট ডেটা এক্সপোর্ট (PDPA)",
+        request_account_closure: "অ্যাকাউন্ট বন্ধের অনুরোধ (PDPA)",
+        verify_phone_otp: "বাংলালিংক OTP ফোন যাচাইকরণ"
       };
       const enMap: Record<string, string> = {
         record_payment: "Rent Payment Recorded",
@@ -134,7 +136,9 @@ export function LogsView({ accessToken, locale }: { accessToken: string; locale:
         end_tenancy: "Tenancy Ended (Move-Out)",
         record_deposit: "Security Deposit Recorded",
         update_deposit: "Security Deposit Updated",
-        export_account_data: "Account Data Exported (PDPA)"
+        export_account_data: "Account Data Exported (PDPA)",
+        request_account_closure: "Account Closure Requested (PDPA)",
+        verify_phone_otp: "Banglalink OTP Phone Verified"
       };
       return (locale === "bn" ? bnMap[action] : enMap[action]) ?? action;
     },

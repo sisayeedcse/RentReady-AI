@@ -9,6 +9,7 @@ const viewsSql = readFileSync(resolve(MIGRATIONS_DIR, "20261122000002_views_and_
 const rlsSql = readFileSync(resolve(MIGRATIONS_DIR, "20261122000003_rls_policies.sql"), "utf8");
 const hardeningSql = readFileSync(resolve(MIGRATIONS_DIR, "20261124000004_security_hardening.sql"), "utf8");
 const dedupFkSql = readFileSync(resolve(MIGRATIONS_DIR, "20261125000005_drop_duplicate_single_fks.sql"), "utf8");
+const releaseBSql = readFileSync(resolve(MIGRATIONS_DIR, "20261129000006_release_b_media_and_otp.sql"), "utf8");
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -61,5 +62,12 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(compositeFkCount).toBe(21);
     expect(droppedFkCount).toBe(compositeFkCount);
     expect(dedupFkSql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
+  it("enforces zero-float, 100% RLS, and zero plaintext OTP storage in Migration 006", () => {
+    expect(releaseBSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(releaseBSql).toContain("ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;");
+    expect(releaseBSql).toContain("ALTER TABLE public.media_attachments ENABLE ROW LEVEL SECURITY;");
+    expect(releaseBSql).not.toMatch(/\botp_code\b/i);
   });
 });

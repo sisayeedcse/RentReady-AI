@@ -29,7 +29,7 @@ Small residential landlords in Bangladesh managing 2 to 20 flats still run their
 2. **Immutable Ledger, Deposits, Receipts & Owner Reports:** Built on Supabase PostgreSQL with `BIGINT *_paisa` integer math (zero floats), 5 sequential SQL migrations, 19/19 RLS tables + composite FKs, atomic FIFO allocations, utility charges, **Security Deposits (`GET/POST/PATCH /api/deposits`)**, immutable payment reversals & expense soft-voids, full property/unit/tenant edit & lease move-out, maintenance timeline notes + linked repair costs, **downloadable Digital Rent Receipts (`RR-YYYYMM-XXXXXX`)**, **TrxID Reconciliation**, **per-building Monthly Owner Reports (PDF & CSV)**, and **PDPA 2026 JSON Data Export**.
 3. **Production-Grade Banglalink AppLink SMS (`APP_019181`) at \$0/Month:** Confirmed receipts and overdue reminders dispatch via `POST https://api.applink.com.bd/sms/send` through our HMAC-SHA256 + single-use nonce Dockerized Node 22 / Hono relay on Render Free routed via **Fixie Free Static-IP Proxy (`52.87.82.133`, `52.5.155.132`)** and kept warm by a 10-minute Cloudflare Worker Cron trigger — solving both Cloudflare Anycast and Render `/24` IP-whitelisting blockers at **\$0/month**.
 
-Live today at `https://rentready-ai.thenerds.workers.dev` and verified by **80/80 automated Vitest tests**, **0 production npm vulnerabilities**, and **17/17 live production probes**, RentReady AI is engineered to graduate directly into a 5–10 landlord pilot in Dhaka after the December Grand Finale.
+Live today at `https://rentready-ai.thenerds.workers.dev` and verified by **84/84 automated Vitest tests**, **0 production npm vulnerabilities**, and **17/17 live production probes**, RentReady AI is engineered to graduate directly into a 5–10 landlord pilot in Dhaka after the December Grand Finale.
 
 ---
 
@@ -64,7 +64,7 @@ RentReady AI pairs a **mobile-first Bangla/English WCAG 2.2 AA app** with a **9-
 - **Edge API (`apps/api`):** Cloudflare Workers + Hono + **Workers Static Assets** + 10-minute Cron trigger (single HTTPS origin, CSP, HSTS, strict CORS, rate limits, zero `service_role` in user routes — including RLS-scoped PDPA export).
 - **Database (`supabase/migrations/`):** 5 sequential migrations, 19 RLS-protected PostgreSQL tables, composite cross-tenant FKs, `BIGINT *_paisa` integer money, `security_invoker` views (`v_obligation_balances`, `v_dashboard_summary`), 3 atomic RPCs (`record_payment_atomic`, `reverse_payment_atomic`, `generate_monthly_obligations`), append-only `payments`, `payment_allocations`, `notification_logs`, and `audit_logs`.
 - **Static-IP Telco Relay (`services/applink-relay`):** Dockerized non-root Node 22 / Hono relay on Render Free using `undici` `ProxyAgent` over **Fixie Free** (`52.87.82.133`, `52.5.155.132`), authenticated via constant-time HMAC-SHA256 + single-use nonce + `<=60s` replay guard, with turnkey VPS script (`install-vm.sh`) for commercial scale.
-- **Automated Verification:** **80 / 80 Vitest tests passing** (`shared` 26, `applink-relay` 9, `api` 33, `web` 12), **0 production npm vulnerabilities**, GitHub Actions CI, and **17 / 17 live production probes passed**.
+- **Automated Verification:** **84 / 84 Vitest tests passing** (`shared` 27, `applink-relay` 10, `api` 34, `web` 13), **0 production npm vulnerabilities**, GitHub Actions CI, and **17 / 17 live production probes passed**.
 
 ### Official AI Tools & Open-Source Disclosure (Booklet p. 11, 15, 18)
 Team **The Nerds** explicitly discloses: (1) **Runtime AI:** Google Gemini API (`gemini-3.5-flash-lite` with pinned failover to `gemini-3.1-flash-lite`, `gemini-flash-lite-latest`, and `gemini-3.8-flash` via `x-goog-api-key` header) for in-memory Bangla ASR and Zod-validated JSON extraction; (2) **AI Development Assistants:** Google Antigravity and OpenCode CLI; (3) **Open-Source & Telco Stack:** React 19, TypeScript, Vite 6, Tailwind CSS v4, Hono, `undici`, Zod v4, Vitest, Supabase JS, Render + Fixie, and `hSenidMobileCPaaS/Applink-as-a-Skill`. All build-phase tests use test data only.
@@ -87,6 +87,6 @@ Team **The Nerds** explicitly discloses: (1) **Runtime AI:** Google Gemini API (
 ---
 
 ## Page 8 — Blank Page Challenge (Engineered Proof)
-- **80 / 80 Automated Vitest Tests Passing** + **0 Production Audit Vulnerabilities** + **17 / 17 Live Production Checks Passed** + **\$0 / Month Live Full-Stack Cost**.
+- **84 / 84 Automated Vitest Tests Passing** + **0 Production Audit Vulnerabilities** + **17 / 17 Live Production Checks Passed** + **\$0 / Month Live Full-Stack Cost**.
 - **Live AppLink Proof:** `[INSERT SCREENSHOT 1: SMS Delivery, Voice History & Audit Trail with statusCode: S1000 + requestId]` & `[INSERT SCREENSHOT 2: Real Banglalink Handset receiving live RentReady SMS Receipt]`.
 - **Direct Jury Access:** `https://github.com/sisayeedcse/RentReady-AI` | `https://rentready-ai.thenerds.workers.dev` | `[FILL IN: 2-Min Demo Video URL]`.

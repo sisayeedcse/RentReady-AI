@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { APPLINK_SMS_SEND_URL } from "../applink.js";
+import { APPLINK_OTP_REQUEST_URL, APPLINK_OTP_VERIFY_URL, APPLINK_SMS_SEND_URL } from "../applink.js";
 import { createRelayApp } from "../app.js";
 import { signRelayPayload } from "../hmac.js";
 import { createProxiedFetch } from "../proxy.js";
@@ -231,5 +231,95 @@ describe("AppLink Fixed-IP Relay", () => {
     expect(proxied.proxyHostLabel).not.toContain("super-secret-pass");
     expect(() => createProxiedFetch("ftp://bad-proto.example")).toThrow();
     expect(() => createProxiedFetch("not-a-url")).toThrow();
+  });
+
+  it("handles HMAC-signed AppLink OTP request & verify strictly on S1000, enforces Banglalink prefix, and never leaks secrets", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: "S1000",
+            statusDetail: "OTP sent",
+            referenceNo: "OTP_REF_9001"
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: "S1000",
+            statusDetail: "Verified"
+          }),
+          { status: 200 }
+        )
+      ) as unknown as typeof fetch;
+
+    const app = createRelayApp({
+      sharedSecret: TEST_SECRET,
+      applicationId: TEST_APP_ID,
+      password: TEST_PASSWORD,
+      fetchImpl: mockFetch,
+      nowMs: () => FIXED_NOW_MS
+    });
+
+    // Non-Banglalink 017 number must be rejected with 400
+    const badBody = JSON.stringify({ subscriberId: "tel:+8801711000111" });
+    const badSig = signRelayPayload(TEST_SECRET, FIXED_TS, badBody, "otp-nonce-bad");
+    const badRes = await app.request("/relay/applink/otp/request", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "otp-nonce-bad",
+        "x-relay-signature": badSig
+      },
+      body: badBody
+    });
+    expect(badRes.status).toBe(400);
+
+    // Valid Banglalink OTP request
+    const reqBody = JSON.stringify({ subscriberId: "tel:+8801959979376" });
+    const reqSig = signRelayPayload(TEST_SECRET, FIXED_TS, reqBody, "otp-nonce-1");
+    const reqRes = await app.request("/relay/applink/otp/request", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "otp-nonce-1",
+        "x-relay-signature": reqSig
+      },
+      body: reqBody
+    });
+    expect(reqRes.status).toBe(200);
+    const reqText = await reqRes.text();
+    expect(reqText).not.toContain(TEST_PASSWORD);
+    expect(JSON.parse(reqText)).toMatchObject({ ok: true, statusCode: "S1000", referenceNo: "OTP_REF_9001" });
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      1,
+      APPLINK_OTP_REQUEST_URL,
+      expect.objectContaining({ method: "POST" })
+    );
+
+    // Valid OTP verification
+    const verBody = JSON.stringify({ referenceNo: "OTP_REF_9001", otp: "482910" });
+    const verSig = signRelayPayload(TEST_SECRET, FIXED_TS, verBody, "otp-nonce-2");
+    const verRes = await app.request("/relay/applink/otp/verify", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "otp-nonce-2",
+        "x-relay-signature": verSig
+      },
+      body: verBody
+    });
+    expect(verRes.status).toBe(200);
+    const verText = await verRes.text();
+    expect(verText).not.toContain(TEST_PASSWORD);
+    expect(verText).not.toContain("482910");
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      APPLINK_OTP_VERIFY_URL,
+      expect.objectContaining({ method: "POST" })
+    );
   });
 });

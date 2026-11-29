@@ -13,6 +13,8 @@ import {
   isBanglalinkPrefix,
   normalizeBdPhone,
   RecordPaymentRequestSchema,
+  RequestAccountClosureSchema,
+  RequestOtpSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
   UpdateDepositSchema,
@@ -21,7 +23,8 @@ import {
   UpdatePropertySchema,
   UpdateTenantSchema,
   UpdateUnitSchema,
-  UuidSchema
+  UuidSchema,
+  VerifyOtpSchema
 } from "@rentready/shared";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -35,15 +38,23 @@ import {
 import {
   type AuthVariables,
   getCurrentDhakaBillingMonth,
+  getCurrentDhakaDate,
   requireAuth
 } from "../lib/supabase.js";
 import {
+  buildAnnualTaxReport,
   buildMonthlyOwnerReport,
+  buildOverdueReminderQueue,
   detectPaymentWarnings,
   type ExistingPaymentSnapshot,
   getMonthDateRange
 } from "../modules/finance/reconciliation.js";
-import { dispatchApplinkSmsViaRelay } from "../modules/notifications/applink.js";
+import {
+  buildRentReminderSms,
+  requestApplinkOtpViaRelay,
+  verifyApplinkOtpViaRelay
+} from "../modules/notifications/applink.js";
+import { dispatchRoutedSms } from "../modules/notifications/router.js";
 
 export interface DomainRouteOptions {
   smsRateLimitMax?: number;
@@ -62,25 +73,48 @@ export function createDomainRoutes(
     keyBy: "user_or_ip"
   });
 
+  const otpRateLimiter = createRateLimiter({
+    bucketName: "otp_verify",
+    maxRequests: 3,
+    windowMs: 15 * 60_000,
+    keyBy: "user_or_ip"
+  });
+
   // 0. Landlord Profile (RLS: id = auth.uid())
   r.get("/profile", async (c) => {
-    const { data, error } = await c.var.supabase
-      .from("profiles")
-      .select("id, full_name, phone_e164, preferred_lang, created_at, updated_at")
-      .eq("id", c.var.userId)
-      .maybeSingle();
+    const [profileRes, closureRes] = await Promise.all([
+      c.var.supabase
+        .from("profiles")
+        .select("id, full_name, phone_e164, preferred_lang, created_at, updated_at")
+        .eq("id", c.var.userId)
+        .maybeSingle(),
+      c.var.supabase
+        .from("audit_logs")
+        .select("created_at")
+        .eq("entity_type", "profile")
+        .eq("entity_id", c.var.userId)
+        .eq("action", "request_account_closure")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    ]);
 
-    if (error) {
-      const mapped = mapSafeDbError(error, "get_profile", c.var.requestId);
+    if (profileRes.error) {
+      const mapped = mapSafeDbError(profileRes.error, "get_profile", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
 
+    const baseProfile = profileRes.data ?? {
+      id: c.var.userId,
+      full_name: "",
+      phone_e164: null,
+      preferred_lang: "bn"
+    };
+
     return c.json({
-      data: data ?? {
-        id: c.var.userId,
-        full_name: "",
-        phone_e164: null,
-        preferred_lang: "bn"
+      data: {
+        ...baseProfile,
+        closure_requested_at: closureRes.data?.created_at ?? null
       }
     });
   });
@@ -1215,7 +1249,68 @@ export function createDomainRoutes(
     return c.json({ data }, 201);
   });
 
-  // 10. Confirmed Banglalink AppLink SMS Dispatch & Notification Logs
+  // 10. Confirmed Banglalink AppLink SMS Dispatch, Safe Overdue Reminder Queue & Notification Logs
+  r.get("/notifications/reminder-queue", async (c) => {
+    const todayDhaka = getCurrentDhakaDate();
+    const cutoffIso = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
+    const supabase = c.var.supabase;
+
+    const [oblRes, notifRes] = await Promise.all([
+      supabase
+        .from("v_obligation_balances")
+        .select(
+          "tenancy_id, tenant_id, tenant_name, tenant_phone, unit_code, property_name, billing_month, due_date, outstanding_paisa"
+        )
+        .eq("obligation_status", "open")
+        .gt("outstanding_paisa", 0)
+        .lte("due_date", todayDhaka)
+        .order("due_date", { ascending: true }),
+      supabase
+        .from("notifications")
+        .select("tenant_id, created_at, template_type, status")
+        .eq("template_type", "rent_reminder")
+        .eq("status", "sent")
+        .gte("created_at", cutoffIso)
+    ]);
+
+    if (oblRes.error) {
+      const mapped = mapSafeDbError(oblRes.error, "reminder_queue_obligations", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (notifRes.error) {
+      const mapped = mapSafeDbError(notifRes.error, "reminder_queue_notifications", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const queue = buildOverdueReminderQueue({
+      obligations: (oblRes.data ?? []).map((o) => ({
+        tenancy_id: String(o.tenancy_id),
+        tenant_id: String(o.tenant_id),
+        tenant_name: String(o.tenant_name ?? ""),
+        tenant_phone: String(o.tenant_phone ?? ""),
+        unit_code: String(o.unit_code ?? ""),
+        property_name: String(o.property_name ?? ""),
+        billing_month: String(o.billing_month ?? ""),
+        due_date: String(o.due_date ?? ""),
+        outstanding_paisa: Number(o.outstanding_paisa ?? 0)
+      })),
+      recentNotifications: (notifRes.data ?? []).map((n) => ({
+        tenant_id: String(n.tenant_id),
+        created_at: String(n.created_at),
+        template_type: String(n.template_type ?? ""),
+        status: String(n.status ?? "")
+      })),
+      isBanglalinkFn: isBanglalinkPrefix,
+      buildDraftFn: buildRentReminderSms
+    });
+
+    return c.json({
+      as_of_date: todayDhaka,
+      requires_explicit_confirmation: true,
+      data: queue
+    });
+  });
+
   r.get("/notifications", async (c) => {
     const { data, error } = await runWithPgrst201Fallback(
       () =>
@@ -1317,12 +1412,17 @@ export function createDomainRoutes(
       return c.json({ error: mapped.message }, mapped.status);
     }
 
-    const relayRes = await dispatchApplinkSmsViaRelay({
-      relayUrl,
-      sharedSecret: relaySecret,
+    const relayRes = await dispatchRoutedSms({
       phoneE164: tenant.phone_e164,
       message: parsed.data.message_body,
-      allowInsecureHttpRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true"
+      env: {
+        relayUrl,
+        relaySecret,
+        allowInsecureLocalRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true",
+        bdSmsGatewayUrl: c.env.BD_SMS_GATEWAY_URL,
+        bdSmsApiKey: c.env.BD_SMS_API_KEY,
+        bdSmsSenderId: c.env.BD_SMS_SENDER_ID
+      }
     });
 
     const finalStatus = relayRes.ok ? "sent" : "failed";
@@ -1333,7 +1433,7 @@ export function createDomainRoutes(
       .insert({
         landlord_id: c.var.userId,
         notification_id: notif.id,
-        provider: "applink",
+        provider: relayRes.provider,
         provider_request_id: relayRes.requestId,
         provider_status_code: relayRes.statusCode,
         provider_status_detail: relayRes.statusDetail,
@@ -1522,7 +1622,244 @@ export function createDomainRoutes(
     return c.json({ data: report });
   });
 
-  // 12. PDPA Self-Service Full Data Export (strictly RLS-scoped user JWT; zero service_role)
+  // 11b. Annual Tax & NRB Portfolio Summary (12-Month Integer-Paisa Breakdown)
+  r.get("/reports/annual", async (c) => {
+    const defaultYear = getCurrentDhakaBillingMonth().slice(0, 4);
+    const rawYear = c.req.query("year") ?? defaultYear;
+    if (!/^20[2-9]\d$/.test(rawYear)) {
+      return c.json({ error: "Invalid year parameter (expected YYYY between 2020 and 2099)" }, 400);
+    }
+
+    const rawPropId = c.req.query("property_id") ?? "all";
+    const filterPropId = rawPropId !== "all" ? rawPropId : null;
+    if (filterPropId && !UuidSchema.safeParse(filterPropId).success) {
+      return c.json({ error: "Invalid property_id parameter" }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const yearStart = `${rawYear}-01-01`;
+    const yearEnd = `${rawYear}-12-31`;
+
+    const [propsRes, unitsRes, oblsRes, expRes] = await Promise.all([
+      supabase.from("properties").select("id, name, address, city").eq("is_archived", false),
+      (() => {
+        let q = supabase.from("units").select("id, status, property_id");
+        if (filterPropId) q = q.eq("property_id", filterPropId);
+        return q;
+      })(),
+      (() => {
+        let q = supabase
+          .from("v_obligation_balances")
+          .select("billing_month, amount_due_paisa, allocated_paisa, outstanding_paisa, property_id")
+          .eq("obligation_status", "open")
+          .gte("billing_month", yearStart)
+          .lte("billing_month", `${rawYear}-12-01`);
+        if (filterPropId) q = q.eq("property_id", filterPropId);
+        return q;
+      })(),
+      (() => {
+        let q = supabase
+          .from("expenses")
+          .select("incurred_on, category_name, amount_paisa, property_id")
+          .eq("is_void", false)
+          .gte("incurred_on", yearStart)
+          .lte("incurred_on", yearEnd);
+        if (filterPropId) q = q.eq("property_id", filterPropId);
+        return q;
+      })()
+    ]);
+
+    const firstErr = propsRes.error ?? unitsRes.error ?? oblsRes.error ?? expRes.error;
+    if (firstErr) {
+      const mapped = mapSafeDbError(firstErr, "annual_tax_report", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const propertiesList = propsRes.data ?? [];
+    let selectedProperty = {
+      id: "all",
+      name: "All Properties",
+      address: `${propertiesList.length} building(s)`,
+      city: "Bangladesh"
+    };
+    if (filterPropId) {
+      const found = propertiesList.find((p) => p.id === filterPropId);
+      if (!found) {
+        return c.json({ error: "Property not found or access denied" }, 404);
+      }
+      selectedProperty = {
+        id: found.id,
+        name: found.name,
+        address: found.address,
+        city: found.city
+      };
+    }
+
+    const annualReport = buildAnnualTaxReport({
+      year: rawYear,
+      property: selectedProperty,
+      units: (unitsRes.data ?? []).map((u) => ({ id: u.id, status: u.status })),
+      obligations: (oblsRes.data ?? []).map((o) => ({
+        billing_month: String(o.billing_month ?? ""),
+        amount_due_paisa: Number(o.amount_due_paisa ?? 0),
+        allocated_paisa: Number(o.allocated_paisa ?? 0),
+        outstanding_paisa: Number(o.outstanding_paisa ?? 0)
+      })),
+      expenses: (expRes.data ?? []).map((ex) => ({
+        incurred_on: String(ex.incurred_on ?? ""),
+        category_name: String(ex.category_name ?? ""),
+        amount_paisa: Number(ex.amount_paisa ?? 0)
+      }))
+    });
+
+    return c.json({ data: annualReport });
+  });
+
+  // 11c. Banglalink AppLink OTP Phone Verification (Feature-Gated for Release B Portal Provisioning)
+  r.post("/auth/otp/request", otpRateLimiter, async (c) => {
+    if (c.env.APPLINK_OTP_ENABLED !== "true") {
+      return c.json(
+        {
+          error:
+            "AppLink OTP verification will activate once Banglalink provisions the OTP API on APP_019181."
+        },
+        503
+      );
+    }
+
+    const parsed = RequestOtpSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Valid Banglalink mobile number is required" }, 400);
+    }
+
+    let phoneE164: string;
+    try {
+      phoneE164 = normalizeBdPhone(parsed.data.phone);
+    } catch {
+      return c.json({ error: "Invalid Bangladesh mobile number" }, 400);
+    }
+    if (!isBanglalinkPrefix(phoneE164)) {
+      return c.json(
+        { error: "AppLink OTP supports Banglalink numbers (019 or 014) only" },
+        400
+      );
+    }
+
+    const relayUrl = c.env.APPLINK_RELAY_URL;
+    const relaySecret = c.env.RELAY_SHARED_SECRET;
+    if (!relayUrl || !relaySecret) {
+      return c.json({ error: "AppLink fixed-IP relay is not configured on server" }, 503);
+    }
+
+    const res = await requestApplinkOtpViaRelay({
+      relayUrl,
+      sharedSecret: relaySecret,
+      phoneE164,
+      allowInsecureHttpRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true"
+    });
+
+    if (!res.ok) {
+      return c.json({ error: res.statusDetail, status_code: res.statusCode }, 502);
+    }
+
+    return c.json({
+      ok: true,
+      reference_no: res.referenceNo,
+      status_code: res.statusCode
+    });
+  });
+
+  r.post("/auth/otp/verify", otpRateLimiter, async (c) => {
+    if (c.env.APPLINK_OTP_ENABLED !== "true") {
+      return c.json(
+        {
+          error:
+            "AppLink OTP verification will activate once Banglalink provisions the OTP API on APP_019181."
+        },
+        503
+      );
+    }
+
+    const parsed = VerifyOtpSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Valid reference_no and 4-8 digit OTP are required" }, 400);
+    }
+
+    const relayUrl = c.env.APPLINK_RELAY_URL;
+    const relaySecret = c.env.RELAY_SHARED_SECRET;
+    if (!relayUrl || !relaySecret) {
+      return c.json({ error: "AppLink fixed-IP relay is not configured on server" }, 503);
+    }
+
+    const res = await verifyApplinkOtpViaRelay({
+      relayUrl,
+      sharedSecret: relaySecret,
+      referenceNo: parsed.data.reference_no,
+      otp: parsed.data.otp,
+      allowInsecureHttpRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true"
+    });
+
+    if (!res.ok) {
+      return c.json({ error: res.statusDetail, status_code: res.statusCode }, 400);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "profile",
+      entity_id: c.var.userId,
+      action: "verify_phone_otp",
+      source: "ui",
+      after_data: {
+        provider: "applink_otp",
+        status_code: res.statusCode,
+        verified_at: new Date().toISOString()
+      }
+    });
+
+    return c.json({ ok: true, status_code: res.statusCode });
+  });
+
+  // 12. PDPA Self-Service Full Data Export & Account Closure Request (strictly RLS-scoped user JWT; zero service_role)
+  r.post("/account/request-closure", async (c) => {
+    const parsed = RequestAccountClosureSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: 'Confirmation phrase "CLOSE MY ACCOUNT" is required' },
+        400
+      );
+    }
+
+    const requestedAt = new Date().toISOString();
+    const { error } = await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "profile",
+      entity_id: c.var.userId,
+      action: "request_account_closure",
+      source: "ui",
+      after_data: {
+        requested_at: requestedAt,
+        cooling_off_days: 30,
+        reason: parsed.data.reason || null
+      }
+    });
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "request_account_closure", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    return c.json(
+      {
+        ok: true,
+        status: "closure_requested",
+        closure_requested_at: requestedAt,
+        cooling_off_days: 30
+      },
+      202
+    );
+  });
   r.get("/account/export", async (c) => {
     const supabase = c.var.supabase;
     const [
