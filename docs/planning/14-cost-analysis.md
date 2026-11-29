@@ -11,12 +11,12 @@
 | Service | Live Role in RentReady AI | Free Allowance | Card Required? | Live Monthly Cost |
 | :--- | :--- | :--- | :---: | :---: |
 | **Cloudflare Workers + Static Assets + Cron** | SPA + Hono REST API + 10-min relay warm-up (`rentready-ai.thenerds.workers.dev`) | 100,000 req/day, unlimited static bandwidth | No | **\$0.00 (0 BDT)** |
-| **Supabase Free** | PostgreSQL (19 RLS tables, 5 migrations) + Auth | 500 MB DB, 50K MAU, 5 GB egress | No | **\$0.00 (0 BDT)** |
+| **Supabase Free** | PostgreSQL (21 RLS tables, 6 migrations) + Auth | 500 MB DB, 50K MAU, 5 GB egress | No | **\$0.00 (0 BDT)** |
 | **Google Gemini API** | Unified Bangla Audio ASR + Structured JSON Extraction (`gemini-3.5-flash-lite` + 3.x failover) | Google AI Studio Free Tier | No | **\$0.00 (0 BDT)** |
 | **Render Free (Docker)** | Hardened Node 22 / Hono HMAC Relay (`rentready-applink-relay.onrender.com`) | 750 instance hrs/mo | No | **\$0.00 (0 BDT)** |
 | **Fixie Free (`Tricycle`)** | 2 fixed single static outbound IPv4s (`52.87.82.133`, `52.5.155.132`) | 500 req/mo, 100 MB/mo | No | **\$0.00 (0 BDT)** |
-| **Banglalink AppLink SMS** | Confirmed payment receipts & reminders (`APP_019181`) | Free for developers (Banglalink subscribers) | No (Banglalink SIM) | **\$0.00 (0 BDT)** |
-| **GitHub Actions CI** | Automated `typecheck`, `78/78` Vitest tests, `build` | Unlimited on public repos | No | **\$0.00 (0 BDT)** |
+| **Banglalink AppLink SMS & OTP** | Confirmed payment receipts, reminders & feature-gated OTP (`APP_019181`) | Free for developers (Banglalink subscribers) | No (Banglalink SIM) | **\$0.00 (0 BDT)** |
+| **GitHub Actions CI** | Automated `typecheck`, `84/84` Vitest tests, `build` | Unlimited on public repos | No | **\$0.00 (0 BDT)** |
 | **Total Live Hackathon Cost** | **Complete End-to-End Production Stack** | — | **No Card** | **\$0.00 / mo (0 BDT)** |
 
 ---

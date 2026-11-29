@@ -29,7 +29,8 @@ Every voice or text command in RentReady AI executes through this strict, human-
 7. Human-Readable Confirmation Card (Tenant, Unit, exact BDT, Full Due badge, Remaining Due,
    Duplicate/Mismatch warnings, or editable SMS preview per candidate)
 8. Explicit Confirmation -> Deterministic Backend Execution (Idempotent RPC, Payment History lookup, or Confirmed AppLink SMS)
-9. Append-Only Audit Trail & Searchable Voice History (voice_sessions -> voice_actions -> GET /api/voice/actions -> audit_logs)
+9. Append-Only Audit Trail, Searchable Voice History & Bangla/English TTS Readout
+   (voice_sessions -> voice_actions -> GET /api/voice/actions -> audit_logs + Web Speech API readout in VoiceAnswerCard.tsx)
 ```
 
 ### Non-Negotiable AI Safety Rules (Enforced by Automated Tests)
