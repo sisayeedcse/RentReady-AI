@@ -71,6 +71,21 @@ export const RecordPaymentRequestSchema = z.object({
   idempotency_key: IdempotencyKeySchema
 });
 
+export const CheckPaymentWarningsSchema = z.object({
+  tenancy_id: UuidSchema,
+  amount_paisa: PositivePaisaSchema,
+  obligation_id: UuidSchema.optional(),
+  reference_no: z.string().trim().max(80).optional()
+});
+
+export const UpdateObligationUtilitySchema = z.object({
+  utility_charges_paisa: z
+    .number()
+    .int("Utility charge must be an integer in paisa")
+    .min(0, "Utility charge cannot be negative")
+    .max(MAX_SAFE_AMOUNT_PAISA, "Utility charge exceeds maximum allowed limit")
+});
+
 export const ReversePaymentRequestSchema = z.object({
   reason: z.string().trim().min(3).max(300),
   idempotency_key: IdempotencyKeySchema

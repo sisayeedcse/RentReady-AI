@@ -1,4 +1,5 @@
 import {
+  CheckPaymentWarningsSchema,
   CreateExpenseRequestSchema,
   CreateMaintenanceSchema,
   CreatePropertySchema,
@@ -11,6 +12,7 @@ import {
   RecordPaymentRequestSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
+  UpdateObligationUtilitySchema,
   UpdateProfileSchema,
   UuidSchema
 } from "@rentready/shared";
@@ -28,6 +30,12 @@ import {
   getCurrentDhakaBillingMonth,
   requireAuth
 } from "../lib/supabase.js";
+import {
+  buildMonthlyOwnerReport,
+  detectPaymentWarnings,
+  type ExistingPaymentSnapshot,
+  getMonthDateRange
+} from "../modules/finance/reconciliation.js";
 import { dispatchApplinkSmsViaRelay } from "../modules/notifications/applink.js";
 
 export interface DomainRouteOptions {
@@ -457,29 +465,153 @@ export function createDomainRoutes(
     return c.json({ billing_month: billingMonth, generated_count: data });
   });
 
-  // 7. Payments & Immutable Reversals
+  // Update utility/service charges on an open rent obligation (Postgres recomputes amount_due_paisa)
+  r.patch("/obligations/:id/utility", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid obligation ID" }, 400);
+    }
+
+    const parsed = UpdateObligationUtilitySchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Invalid utility charge amount", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    const supabase = c.var.supabase;
+    const { data: beforeRow, error: beforeErr } = await supabase
+      .from("rent_obligations")
+      .select("id, utility_charges_paisa, base_rent_paisa, amount_due_paisa, status")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+
+    if (beforeErr) {
+      const mapped = mapSafeDbError(beforeErr, "get_obligation_utility", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (!beforeRow) {
+      return c.json({ error: "Rent bill not found or access denied" }, 404);
+    }
+    if (beforeRow.status !== "open") {
+      return c.json({ error: "Cannot adjust utility charges on a voided bill" }, 409);
+    }
+
+    const { data: updated, error: updErr } = await supabase
+      .from("rent_obligations")
+      .update({ utility_charges_paisa: parsed.data.utility_charges_paisa })
+      .eq("id", idParsed.data)
+      .select("id, base_rent_paisa, utility_charges_paisa, amount_due_paisa, status")
+      .single();
+
+    if (updErr) {
+      const mapped = mapSafeDbError(updErr, "update_obligation_utility", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "rent_obligation",
+      entity_id: updated.id,
+      action: "update_utility_charge",
+      source: "ui",
+      before_data: {
+        utility_charges_paisa: beforeRow.utility_charges_paisa,
+        amount_due_paisa: beforeRow.amount_due_paisa
+      },
+      after_data: {
+        utility_charges_paisa: updated.utility_charges_paisa,
+        amount_due_paisa: updated.amount_due_paisa
+      }
+    });
+
+    return c.json({ data: updated });
+  });
+
+  // 7. Payments, Pre-Confirmation Reconciliation Checks & Immutable Reversals
   r.get("/payments", async (c) => {
     const { data, error } = await runWithPgrst201Fallback(
       () =>
         c.var.supabase
           .from("payments")
-          .select("*, tenants(full_name, phone_e164), tenancies(units(unit_code))")
+          .select(
+            "*, tenants(full_name, phone_e164), tenancies(units(unit_code, property_id, properties(name, address))), payment_allocations(amount_paisa, rent_obligations(billing_month))"
+          )
           .order("paid_at", { ascending: false })
-          .limit(100),
+          .limit(200),
       () =>
         c.var.supabase
           .from("payments")
           .select(
-            "*, tenants!fk_payments_tenant_landlord(full_name, phone_e164), tenancies!fk_payments_tenancy_landlord(units!fk_tenancies_unit_landlord(unit_code))"
+            "*, tenants!fk_payments_tenant_landlord(full_name, phone_e164), tenancies!fk_payments_tenancy_landlord(units!fk_tenancies_unit_landlord(unit_code, property_id, properties!fk_units_property_landlord(name, address))), payment_allocations!fk_allocations_payment_landlord(amount_paisa, rent_obligations!fk_allocations_obligation_landlord(billing_month))"
           )
           .order("paid_at", { ascending: false })
-          .limit(100)
+          .limit(200)
     );
     if (error) {
       const mapped = mapSafeDbError(error, "list_payments", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
     return c.json({ data });
+  });
+
+  // Pre-confirmation deterministic check for duplicate references, 48h duplicates & amount mismatches
+  r.post("/payments/check", async (c) => {
+    const parsed = CheckPaymentWarningsSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid payment check payload", details: z.flattenError(parsed.error) }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const [oblRes, payRes] = await Promise.all([
+      parsed.data.obligation_id
+        ? supabase
+            .from("v_obligation_balances")
+            .select("outstanding_paisa")
+            .eq("obligation_id", parsed.data.obligation_id)
+            .eq("tenancy_id", parsed.data.tenancy_id)
+            .eq("obligation_status", "open")
+        : supabase
+            .from("v_obligation_balances")
+            .select("outstanding_paisa")
+            .eq("tenancy_id", parsed.data.tenancy_id)
+            .eq("obligation_status", "open")
+            .gt("outstanding_paisa", 0),
+      supabase
+        .from("payments")
+        .select("id, tenancy_id, amount_paisa, paid_at, reference_no, payment_method, is_reversal, reversal_of_payment_id")
+        .order("paid_at", { ascending: false })
+        .limit(250)
+    ]);
+
+    if (oblRes.error) {
+      const mapped = mapSafeDbError(oblRes.error, "check_payment_obligations", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (payRes.error) {
+      const mapped = mapSafeDbError(payRes.error, "check_payment_history", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const outstandingPaisa = (oblRes.data ?? []).reduce(
+      (sum, row) => sum + Number(row.outstanding_paisa ?? 0),
+      0
+    );
+
+    const warnings = detectPaymentWarnings({
+      tenancyId: parsed.data.tenancy_id,
+      amountPaisa: parsed.data.amount_paisa,
+      outstandingPaisa,
+      referenceNo: parsed.data.reference_no ?? null,
+      existingPayments: (payRes.data ?? []) as ExistingPaymentSnapshot[]
+    });
+
+    return c.json({
+      outstanding_paisa: outstandingPaisa,
+      warnings
+    });
   });
 
   r.post("/payments", async (c) => {
@@ -840,7 +972,154 @@ export function createDomainRoutes(
     );
   });
 
-  // 11. Audit Logs (append-only)
+  // 11. Monthly Owner Report (Per-Building or All Buildings, 100% DB-backed integer paisa)
+  r.get("/reports/monthly", async (c) => {
+    const rawMonth = c.req.query("month") ?? getCurrentDhakaBillingMonth().slice(0, 7);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) {
+      return c.json({ error: "Invalid month parameter (expected YYYY-MM)" }, 400);
+    }
+
+    const rawPropId = c.req.query("property_id") ?? "all";
+    const filterPropId = rawPropId !== "all" ? rawPropId : null;
+    if (filterPropId && !UuidSchema.safeParse(filterPropId).success) {
+      return c.json({ error: "Invalid property_id parameter" }, 400);
+    }
+
+    const { billingMonth, periodStart, periodEnd } = getMonthDateRange(rawMonth);
+    const supabase = c.var.supabase;
+
+    const [propsRes, unitsRes, oblsRes, expRes] = await Promise.all([
+      supabase.from("properties").select("id, name, address, city").eq("is_archived", false),
+      runWithPgrst201Fallback(
+        () => {
+          let q = supabase.from("units").select("id, unit_code, status, property_id, properties(name)");
+          if (filterPropId) q = q.eq("property_id", filterPropId);
+          return q;
+        },
+        () => {
+          let q = supabase
+            .from("units")
+            .select("id, unit_code, status, property_id, properties!fk_units_property_landlord(name)");
+          if (filterPropId) q = q.eq("property_id", filterPropId);
+          return q;
+        }
+      ),
+      (() => {
+        let q = supabase
+          .from("v_obligation_balances")
+          .select(
+            "unit_id, property_id, tenant_name, base_rent_paisa, utility_charges_paisa, amount_due_paisa, allocated_paisa, outstanding_paisa, derived_status"
+          )
+          .eq("billing_month", billingMonth)
+          .eq("obligation_status", "open");
+        if (filterPropId) q = q.eq("property_id", filterPropId);
+        return q;
+      })(),
+      runWithPgrst201Fallback(
+        () => {
+          let q = supabase
+            .from("expenses")
+            .select("id, incurred_on, category_name, description, amount_paisa, property_id, properties(name)")
+            .eq("is_void", false)
+            .gte("incurred_on", periodStart)
+            .lte("incurred_on", periodEnd)
+            .order("incurred_on", { ascending: false });
+          if (filterPropId) q = q.eq("property_id", filterPropId);
+          return q;
+        },
+        () => {
+          let q = supabase
+            .from("expenses")
+            .select(
+              "id, incurred_on, category_name, description, amount_paisa, property_id, properties!fk_expenses_property_landlord(name)"
+            )
+            .eq("is_void", false)
+            .gte("incurred_on", periodStart)
+            .lte("incurred_on", periodEnd)
+            .order("incurred_on", { ascending: false });
+          if (filterPropId) q = q.eq("property_id", filterPropId);
+          return q;
+        }
+      )
+    ]);
+
+    if (propsRes.error) {
+      const mapped = mapSafeDbError(propsRes.error, "report_properties", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (unitsRes.error) {
+      const mapped = mapSafeDbError(unitsRes.error, "report_units", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (oblsRes.error) {
+      const mapped = mapSafeDbError(oblsRes.error, "report_obligations", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (expRes.error) {
+      const mapped = mapSafeDbError(expRes.error, "report_expenses", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const propertiesList = propsRes.data ?? [];
+    let selectedProperty = {
+      id: "all",
+      name: "All Properties",
+      address: `${propertiesList.length} building(s)`,
+      city: "Bangladesh"
+    };
+    if (filterPropId) {
+      const found = propertiesList.find((p) => p.id === filterPropId);
+      if (!found) {
+        return c.json({ error: "Property not found or access denied" }, 404);
+      }
+      selectedProperty = {
+        id: found.id,
+        name: found.name,
+        address: found.address,
+        city: found.city
+      };
+    }
+
+    const report = buildMonthlyOwnerReport({
+      monthYm: rawMonth,
+      property: selectedProperty,
+      units: (unitsRes.data ?? []).map((u) => {
+        const p = u.properties as unknown as { name: string } | null;
+        return {
+          id: u.id,
+          unit_code: u.unit_code,
+          status: u.status,
+          property_id: u.property_id,
+          property_name: p?.name ?? ""
+        };
+      }),
+      obligations: (oblsRes.data ?? []).map((o) => ({
+        unit_id: String(o.unit_id),
+        tenant_name: String(o.tenant_name ?? ""),
+        base_rent_paisa: Number(o.base_rent_paisa ?? 0),
+        utility_charges_paisa: Number(o.utility_charges_paisa ?? 0),
+        amount_due_paisa: Number(o.amount_due_paisa ?? 0),
+        allocated_paisa: Number(o.allocated_paisa ?? 0),
+        outstanding_paisa: Number(o.outstanding_paisa ?? 0),
+        derived_status: String(o.derived_status ?? "unpaid")
+      })),
+      expenses: (expRes.data ?? []).map((ex) => {
+        const p = ex.properties as unknown as { name: string } | null;
+        return {
+          id: ex.id,
+          incurred_on: ex.incurred_on,
+          category_name: ex.category_name,
+          description: ex.description,
+          property_name: p?.name ?? "",
+          amount_paisa: Number(ex.amount_paisa ?? 0)
+        };
+      })
+    });
+
+    return c.json({ data: report });
+  });
+
+  // 12. Audit Logs (append-only)
   r.get("/audit-logs", async (c) => {
     const { data, error } = await c.var.supabase
       .from("audit_logs")

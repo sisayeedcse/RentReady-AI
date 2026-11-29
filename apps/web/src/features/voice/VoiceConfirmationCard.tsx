@@ -34,6 +34,14 @@ export interface VoiceActionResult {
     total_outstanding_paisa?: number;
     effective_amount_paisa?: number | null;
     amount_source?: "explicit" | "full_outstanding" | "monthly_rent" | null;
+    warnings?: Array<{
+      code: string;
+      severity: "high" | "warning" | "info";
+      title_en: string;
+      title_bn: string;
+      detail_en: string;
+      detail_bn: string;
+    }>;
     is_banglalink?: boolean;
     sms_preview?: string | null;
     resolution?: {
@@ -469,6 +477,33 @@ export function VoiceConfirmationCard({
               </>
             )}
           </dl>
+        )}
+
+        {/* Pre-Confirmation Duplicate & Mismatch Warnings */}
+        {!isNotFound && Array.isArray(resolved.warnings) && resolved.warnings.length > 0 && (
+          <div className="space-y-2">
+            {resolved.warnings.map((w) => (
+              <div
+                key={w.code}
+                role="alert"
+                className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+                  w.severity === "high"
+                    ? "border-rose-200 bg-rose-50 text-rose-900"
+                    : w.severity === "warning"
+                      ? "border-amber-200 bg-amber-50 text-amber-900"
+                      : "border-sky-200 bg-sky-50 text-sky-900"
+                }`}
+              >
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-bold">{locale === "bn" ? w.title_bn : w.title_en}</p>
+                  <p className="mt-0.5 leading-relaxed">
+                    {locale === "bn" ? w.detail_bn : w.detail_en}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
         )}
 
         {/* Action Buttons */}

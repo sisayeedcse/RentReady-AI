@@ -6,14 +6,19 @@ import {
   paisaToBdtString
 } from "@rentready/shared/money";
 import {
+  AlertTriangle,
   ArrowUpDown,
   CalendarPlus,
+  FileSearch,
+  FileText,
+  MessageCircle,
   Plus,
   Receipt,
   RefreshCw,
   RotateCcw,
   Send,
   ShieldAlert,
+  SlidersHorizontal,
   Wallet
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
@@ -39,8 +44,17 @@ import {
 import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
 import type { SmsDraft } from "../notifications/SmsModal";
+import { OwnerReportView } from "./OwnerReportView";
+import { ReceiptModal } from "./ReceiptModal";
+import {
+  buildWhatsAppShareUrl,
+  type PaymentWarningItem,
+  type PrintableReceiptData,
+  type ReconcilePaymentInput
+} from "./receiptExport";
+import { ReconciliationModal } from "./ReconciliationModal";
 
-export type FinanceSubTab = "bills" | "payments" | "expenses";
+export type FinanceSubTab = "bills" | "payments" | "expenses" | "reports";
 
 interface ObligationRow {
   obligation_id: string;
@@ -50,6 +64,8 @@ interface ObligationRow {
   tenant_phone: string;
   unit_code: string;
   billing_month: string;
+  base_rent_paisa?: number;
+  utility_charges_paisa?: number;
   amount_due_paisa: number;
   allocated_paisa: number;
   outstanding_paisa: number;
@@ -62,10 +78,21 @@ interface PaymentRow {
   payment_method: string;
   paid_at: string;
   is_reversal: boolean;
+  reversal_of_payment_id?: string | null;
+  reference_no?: string | null;
   notes: string | null;
   tenant_id: string;
   tenants: { full_name: string; phone_e164: string } | null;
-  tenancies: { units: { unit_code: string } | null } | null;
+  tenancies: {
+    units: {
+      unit_code: string;
+      properties?: { name: string; address?: string } | null;
+    } | null;
+  } | null;
+  payment_allocations?: Array<{
+    amount_paisa: number;
+    rent_obligations?: { billing_month: string } | null;
+  }>;
 }
 
 interface ExpenseRow {
@@ -95,12 +122,14 @@ const EXPENSE_PRESETS = {
 export function FinanceView({
   accessToken,
   locale,
+  ownerName,
   initialSubTab = "bills",
   onOpenSms,
   onToast
 }: {
   accessToken: string;
   locale: Locale;
+  ownerName?: string;
   initialSubTab?: FinanceSubTab;
   onOpenSms: (draft: SmsDraft) => void;
   onToast?: (msg: string) => void;
@@ -126,8 +155,20 @@ export function FinanceView({
   // Payment Modal state
   const [selectedObl, setSelectedObl] = useState<ObligationRow | null>(null);
   const [payAmountBdt, setPayAmountBdt] = useState("");
+  const [payRefNo, setPayRefNo] = useState("");
   const [payMethod, setPayMethod] = useState<"cash" | "bkash" | "nagad" | "bank" | "other">("bkash");
+  const [payWarnings, setPayWarnings] = useState<PaymentWarningItem[]>([]);
+  const [checkingWarnings, setCheckingWarnings] = useState(false);
   const [submittingPay, setSubmittingPay] = useState(false);
+
+  // Digital Receipt & Reference Reconciliation Modals
+  const [activeReceipt, setActiveReceipt] = useState<PrintableReceiptData | null>(null);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
+
+  // Utility Charge Adjustment Modal
+  const [utilityObl, setUtilityObl] = useState<ObligationRow | null>(null);
+  const [utilityAmountBdt, setUtilityAmountBdt] = useState("");
+  const [savingUtility, setSavingUtility] = useState(false);
 
   // Reversal Modal state
   const [reversingPayment, setReversingPayment] = useState<PaymentRow | null>(null);
@@ -176,6 +217,85 @@ export function FinanceView({
     void load();
   }, [load]);
 
+  // Debounced pre-confirmation duplicate & amount mismatch check inside Collect Rent Modal
+  useEffect(() => {
+    if (!selectedObl || !payAmountBdt.trim()) {
+      setPayWarnings([]);
+      return;
+    }
+    let amountPaisa = 0;
+    try {
+      amountPaisa = bdtToPaisa(payAmountBdt);
+    } catch {
+      setPayWarnings([]);
+      return;
+    }
+    if (amountPaisa <= 0) {
+      setPayWarnings([]);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      setCheckingWarnings(true);
+      try {
+        const res = await apiFetch<{ warnings: PaymentWarningItem[] }>(
+          "/api/payments/check",
+          accessToken,
+          {
+            method: "POST",
+            body: JSON.stringify({
+              tenancy_id: selectedObl.tenancy_id,
+              obligation_id: selectedObl.obligation_id,
+              amount_paisa: amountPaisa,
+              reference_no: payRefNo.trim() || undefined
+            })
+          }
+        );
+        if (!cancelled) {
+          setPayWarnings(res.warnings ?? []);
+        }
+      } catch {
+        if (!cancelled) setPayWarnings([]);
+      } finally {
+        if (!cancelled) setCheckingWarnings(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [accessToken, selectedObl, payAmountBdt, payRefNo]);
+
+  async function saveUtilityCharge(e: React.FormEvent) {
+    e.preventDefault();
+    if (!utilityObl) return;
+    setSavingUtility(true);
+    setError(null);
+    try {
+      const cleaned = utilityAmountBdt.trim() === "" ? "0" : utilityAmountBdt.trim();
+      const utilityPaisa = bdtToPaisa(cleaned);
+      if (utilityPaisa < 0) throw new Error("Utility charge cannot be negative");
+      await apiFetch(`/api/obligations/${utilityObl.obligation_id}/utility`, accessToken, {
+        method: "PATCH",
+        body: JSON.stringify({ utility_charges_paisa: utilityPaisa })
+      });
+      setUtilityObl(null);
+      setUtilityAmountBdt("");
+      onToast?.(
+        locale === "bn"
+          ? "ইউটিলিটি / সার্ভিস চার্জ আপডেট হয়েছে!"
+          : "Utility / service charge updated!"
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSavingUtility(false);
+    }
+  }
+
   async function generateBills() {
     setGeneratingBills(true);
     setError(null);
@@ -212,13 +332,17 @@ export function FinanceView({
           obligation_id: selectedObl.obligation_id,
           amount_paisa: amountPaisa,
           payment_method: payMethod,
+          reference_no: payRefNo.trim() || undefined,
           idempotency_key: generateIdempotencyKey("pay")
         })
       });
       const remainingAfter = Math.max(0, selectedObl.outstanding_paisa - amountPaisa);
       const oblSnap = selectedObl;
+      const refSnap = payRefNo.trim();
       setSelectedObl(null);
       setPayAmountBdt("");
+      setPayRefNo("");
+      setPayWarnings([]);
       onToast?.(locale === "bn" ? "ভাড়া সফলভাবে জমা হয়েছে!" : "Rent payment recorded!");
       await load();
 
@@ -229,8 +353,8 @@ export function FinanceView({
         templateType: "payment_receipt",
         initialMessage:
           locale === "bn"
-            ? `RentReady রসিদ: ${oblSnap.tenant_name} (ফ্ল্যাট ${oblSnap.unit_code}), ${oblSnap.billing_month.slice(0, 7)} এর ভাড়া বাবদ ${formatBdt(amountPaisa, "bn")} (${payMethod}) গৃহীত হয়েছে। বকেয়া: ${formatBdt(remainingAfter, "bn")}। ধন্যবাদ।`
-            : `RentReady Receipt: ${formatBdt(amountPaisa, "en")} (${payMethod}) received from ${oblSnap.tenant_name} (Unit ${oblSnap.unit_code}) for ${oblSnap.billing_month.slice(0, 7)}. Remaining due: ${formatBdt(remainingAfter, "en")}.`
+            ? `RentReady রসিদ: ${oblSnap.tenant_name} (ফ্ল্যাট ${oblSnap.unit_code}), ${oblSnap.billing_month.slice(0, 7)} এর ভাড়া বাবদ ${formatBdt(amountPaisa, "bn")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) গৃহীত হয়েছে। বকেয়া: ${formatBdt(remainingAfter, "bn")}। ধন্যবাদ।`
+            : `RentReady Receipt: ${formatBdt(amountPaisa, "en")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) received from ${oblSnap.tenant_name} (Unit ${oblSnap.unit_code}) for ${oblSnap.billing_month.slice(0, 7)}. Remaining due: ${formatBdt(remainingAfter, "en")}.`
       });
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -340,6 +464,59 @@ export function FinanceView({
     return { due, collected, outstanding };
   }, [filteredBills]);
 
+  const reversedPaymentIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const p of payments) {
+      if (p.is_reversal && p.reversal_of_payment_id) {
+        set.add(p.reversal_of_payment_id);
+      }
+    }
+    return set;
+  }, [payments]);
+
+  const reconcileInputs: ReconcilePaymentInput[] = useMemo(
+    () =>
+      payments.map((p) => ({
+        id: p.id,
+        amount_paisa: p.amount_paisa,
+        payment_method: p.payment_method,
+        paid_at: p.paid_at,
+        reference_no: p.reference_no ?? null,
+        is_reversal: p.is_reversal,
+        reversal_of_payment_id: p.reversal_of_payment_id ?? null,
+        tenant_name: p.tenants?.full_name ?? "—",
+        unit_code: p.tenancies?.units?.unit_code ?? null
+      })),
+    [payments]
+  );
+
+  function toReceiptData(p: PaymentRow): PrintableReceiptData {
+    const months = Array.from(
+      new Set(
+        (p.payment_allocations ?? [])
+          .map((a) => a.rent_obligations?.billing_month)
+          .filter((m): m is string => Boolean(m))
+      )
+    );
+    return {
+      id: p.id,
+      amount_paisa: p.amount_paisa,
+      payment_method: p.payment_method,
+      paid_at: p.paid_at,
+      reference_no: p.reference_no ?? null,
+      notes: p.notes,
+      is_reversal: p.is_reversal,
+      is_reversed: reversedPaymentIds.has(p.id),
+      tenant_name: p.tenants?.full_name ?? "—",
+      tenant_phone: p.tenants?.phone_e164 ?? null,
+      unit_code: p.tenancies?.units?.unit_code ?? null,
+      property_name: p.tenancies?.units?.properties?.name ?? null,
+      property_address: p.tenancies?.units?.properties?.address ?? null,
+      billing_months: months,
+      owner_name: ownerName
+    };
+  }
+
   const filteredPayments = useMemo(() => {
     const q = paySearch.trim().toLowerCase();
     return payments.filter((p) => {
@@ -348,6 +525,7 @@ export function FinanceView({
       return (
         (p.tenants?.full_name ?? "").toLowerCase().includes(q) ||
         (p.tenancies?.units?.unit_code ?? "").toLowerCase().includes(q) ||
+        (p.reference_no ?? "").toLowerCase().includes(q) ||
         (p.notes ?? "").toLowerCase().includes(q)
       );
     });
@@ -444,6 +622,10 @@ export function FinanceView({
             id: "expenses",
             label: locale === "bn" ? "বাড়ির খরচ" : "Expenses",
             count: expenses.length
+          },
+          {
+            id: "reports",
+            label: locale === "bn" ? "মালিকের রিপোর্ট" : "Owner Report"
           }
         ]}
       />
@@ -645,7 +827,13 @@ export function FinanceView({
                                   {formatBillingMonth(o.billing_month, locale)}
                                 </td>
                                 <td className="tabular-nums px-4 py-3.5 text-right font-semibold text-[var(--ink-primary)]">
-                                  {formatBdt(o.amount_due_paisa, locale)}
+                                  <div>{formatBdt(o.amount_due_paisa, locale)}</div>
+                                  {(o.utility_charges_paisa ?? 0) > 0 && (
+                                    <div className="text-[10px] font-medium text-[var(--ink-muted)]">
+                                      +{formatBdt(o.utility_charges_paisa ?? 0, locale)}{" "}
+                                      {locale === "bn" ? "ইউটিলিটি" : "util"}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className="px-4 py-3.5">
                                   <div className="flex w-32 items-center gap-2">
@@ -680,22 +868,67 @@ export function FinanceView({
                                   </Badge>
                                 </td>
                                 <td className="px-4 py-3.5 text-right">
-                                  {o.outstanding_paisa > 0 ? (
+                                  <div className="flex items-center justify-end gap-1.5">
                                     <Button
-                                      variant="primary"
-                                      size="sm"
+                                      variant="ghost"
+                                      size="icon"
+                                      title={
+                                        locale === "bn"
+                                          ? "ইউটিলিটি / সার্ভিস চার্জ যোগ বা পরিবর্তন করুন"
+                                          : "Edit utility / service charge"
+                                      }
+                                      aria-label={
+                                        locale === "bn"
+                                          ? `ইউটিলিটি চার্জ — ${o.tenant_name}`
+                                          : `Edit utility charge — ${o.tenant_name}`
+                                      }
                                       onClick={() => {
-                                        setSelectedObl(o);
-                                        setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
+                                        setUtilityObl(o);
+                                        setUtilityAmountBdt(
+                                          paisaToBdtString(o.utility_charges_paisa ?? 0)
+                                        );
                                       }}
                                     >
-                                      {t(locale, "recordPayment")}
+                                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
                                     </Button>
-                                  ) : (
-                                    <span className="text-[11px] font-semibold text-[#046c4e]">
-                                      {locale === "bn" ? "সম্পন্ন" : "Settled"}
-                                    </span>
-                                  )}
+                                    {o.outstanding_paisa > 0 && o.tenant_phone && (
+                                      <a
+                                        href={buildWhatsAppShareUrl(
+                                          o.tenant_phone,
+                                          locale === "bn"
+                                            ? `আসসালামু আলাইকুম ${o.tenant_name}, ফ্ল্যাট ${o.unit_code} এর ${formatBillingMonth(o.billing_month, "bn")} মাসের বকেয়া ভাড়া ${formatBdt(o.outstanding_paisa, "bn")} পরিশোধের অনুরোধ রইলো। ধন্যবাদ — RentReady`
+                                            : `Hello ${o.tenant_name}, friendly reminder that your rent due for Unit ${o.unit_code} (${formatBillingMonth(o.billing_month, "en")}) is ${formatBdt(o.outstanding_paisa, "en")}. Thank you — RentReady`
+                                        )}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={
+                                          locale === "bn" ? "WhatsApp তাগাদা পাঠান" : "Send WhatsApp reminder"
+                                        }
+                                        aria-label={`WhatsApp — ${o.tenant_name}`}
+                                        className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700 transition-colors hover:bg-emerald-100"
+                                      >
+                                        <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                      </a>
+                                    )}
+                                    {o.outstanding_paisa > 0 ? (
+                                      <Button
+                                        variant="primary"
+                                        size="sm"
+                                        onClick={() => {
+                                          setSelectedObl(o);
+                                          setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
+                                          setPayRefNo("");
+                                          setPayWarnings([]);
+                                        }}
+                                      >
+                                        {t(locale, "recordPayment")}
+                                      </Button>
+                                    ) : (
+                                      <span className="text-[11px] font-semibold text-[#046c4e]">
+                                        {locale === "bn" ? "সম্পন্ন" : "Settled"}
+                                      </span>
+                                    )}
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -771,18 +1004,35 @@ export function FinanceView({
                               </span>
                             </div>
 
-                            {o.outstanding_paisa > 0 && (
+                            <div className="flex items-center gap-1.5">
                               <Button
-                                variant="primary"
+                                variant="secondary"
                                 size="sm"
                                 onClick={() => {
-                                  setSelectedObl(o);
-                                  setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
+                                  setUtilityObl(o);
+                                  setUtilityAmountBdt(
+                                    paisaToBdtString(o.utility_charges_paisa ?? 0)
+                                  );
                                 }}
                               >
-                                {t(locale, "recordPayment")}
+                                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                                {locale === "bn" ? "ইউটিলিটি" : "Utility"}
                               </Button>
-                            )}
+                              {o.outstanding_paisa > 0 && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  onClick={() => {
+                                    setSelectedObl(o);
+                                    setPayAmountBdt(paisaToBdtString(o.outstanding_paisa));
+                                    setPayRefNo("");
+                                    setPayWarnings([]);
+                                  }}
+                                >
+                                  {t(locale, "recordPayment")}
+                                </Button>
+                              )}
+                            </div>
                           </div>
                         </div>
                       );
@@ -809,15 +1059,27 @@ export function FinanceView({
                     { id: "bank", label: locale === "bn" ? "ব্যাংক" : "Bank" }
                   ]}
                 />
-                <SearchInput
-                  value={paySearch}
-                  onChange={(v) => startTransition(() => setPaySearch(v))}
-                  placeholder={
-                    locale === "bn" ? "ভাড়াটিয়া বা নোট খুঁজুন..." : "Search tenant, unit, or note..."
-                  }
-                  ariaLabel={locale === "bn" ? "পেমেন্ট খুঁজুন" : "Search payments"}
-                  className="sm:w-64"
-                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <SearchInput
+                    value={paySearch}
+                    onChange={(v) => startTransition(() => setPaySearch(v))}
+                    placeholder={
+                      locale === "bn"
+                        ? "ভাড়াটিয়া, TrxID বা নোট..."
+                        : "Search tenant, unit, TrxID..."
+                    }
+                    ariaLabel={locale === "bn" ? "পেমেন্ট খুঁজুন" : "Search payments"}
+                    className="min-w-[180px] flex-1 sm:w-56 sm:flex-initial"
+                  />
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setReconcileOpen(true)}
+                  >
+                    <FileSearch className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                    <span>{locale === "bn" ? "TrxID মিলান" : "Reconcile Refs"}</span>
+                  </Button>
+                </div>
               </div>
 
               {filteredPayments.length === 0 ? (
@@ -855,12 +1117,24 @@ export function FinanceView({
                                     {locale === "bn" ? "সংশোধন" : "Reversal"}
                                   </Badge>
                                 )}
+                                {!p.is_reversal && reversedPaymentIds.has(p.id) && (
+                                  <Badge tone="amber">
+                                    {locale === "bn" ? "রিভার্সড" : "Reversed"}
+                                  </Badge>
+                                )}
                               </div>
                             </td>
                             <td className="px-4 py-3.5">
-                              <Badge tone="neutral">
-                                {formatPaymentMethodLabel(p.payment_method, locale)}
-                              </Badge>
+                              <div className="flex flex-col items-start gap-1">
+                                <Badge tone="neutral">
+                                  {formatPaymentMethodLabel(p.payment_method, locale)}
+                                </Badge>
+                                {p.reference_no && (
+                                  <span className="font-mono text-[10px] font-semibold text-[#046c4e]">
+                                    Ref: {p.reference_no}
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             <td className="px-4 py-3.5 text-[var(--ink-muted)]">
                               <p className="tabular-nums font-medium text-[var(--ink-secondary)]">
@@ -879,10 +1153,23 @@ export function FinanceView({
                             </td>
                             <td className="px-4 py-3.5">
                               <div className="flex items-center justify-end gap-1.5">
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  title={
+                                    locale === "bn"
+                                      ? "ডিজিটাল রসিদ দেখুন ও ডাউনলোড করুন"
+                                      : "View & download digital receipt"
+                                  }
+                                  onClick={() => setActiveReceipt(toReceiptData(p))}
+                                >
+                                  <FileText className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                                  <span>{locale === "bn" ? "রসিদ" : "Receipt"}</span>
+                                </Button>
                                 {!p.is_reversal && p.tenants?.phone_e164 && (
                                   <Button
                                     variant="subtle"
-                                    size="sm"
+                                    size="icon"
                                     title={t(locale, "sendReceipt")}
                                     aria-label={`${t(locale, "sendReceipt")} — ${p.tenants.full_name}`}
                                     onClick={() =>
@@ -893,16 +1180,15 @@ export function FinanceView({
                                         templateType: "payment_receipt",
                                         initialMessage:
                                           locale === "bn"
-                                            ? `RentReady রসিদ: ${p.tenants!.full_name}, আপনার ${formatBdt(p.amount_paisa, "bn")} (${p.payment_method}) ভাড়া গৃহীত হয়েছে। ধন্যবাদ।`
-                                            : `RentReady Receipt: ${formatBdt(p.amount_paisa, "en")} (${p.payment_method}) received from ${p.tenants!.full_name}. Thank you.`
+                                            ? `RentReady রসিদ: ${p.tenants!.full_name}, আপনার ${formatBdt(p.amount_paisa, "bn")} (${p.payment_method}${p.reference_no ? `, Ref: ${p.reference_no}` : ""}) ভাড়া গৃহীত হয়েছে। ধন্যবাদ।`
+                                            : `RentReady Receipt: ${formatBdt(p.amount_paisa, "en")} (${p.payment_method}${p.reference_no ? `, Ref: ${p.reference_no}` : ""}) received from ${p.tenants!.full_name}. Thank you.`
                                       })
                                     }
                                   >
                                     <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                                    <span>{locale === "bn" ? "রসিদ" : "Receipt"}</span>
                                   </Button>
                                 )}
-                                {!p.is_reversal && (
+                                {!p.is_reversal && !reversedPaymentIds.has(p.id) && (
                                   <Button
                                     variant="ghost"
                                     size="icon"
@@ -942,6 +1228,7 @@ export function FinanceView({
                             )}
                           </div>
                           <p className="tabular-nums mt-0.5 truncate text-[11px] text-[var(--ink-muted)]">
+                            {p.reference_no ? `Ref: ${p.reference_no} · ` : ""}
                             {p.notes || formatDhakaDateTime(p.paid_at, locale)}
                           </p>
                         </div>
@@ -953,28 +1240,15 @@ export function FinanceView({
                           >
                             {formatBdt(p.amount_paisa, locale)}
                           </span>
-                          {!p.is_reversal && p.tenants?.phone_e164 && (
-                            <Button
-                              variant="subtle"
-                              size="icon"
-                              aria-label={`${t(locale, "sendReceipt")} — ${p.tenants.full_name}`}
-                              onClick={() =>
-                                onOpenSms({
-                                  tenantId: p.tenant_id,
-                                  tenantName: p.tenants!.full_name,
-                                  phoneE164: p.tenants!.phone_e164,
-                                  templateType: "payment_receipt",
-                                  initialMessage:
-                                    locale === "bn"
-                                      ? `RentReady রসিদ: ${p.tenants!.full_name}, আপনার ${formatBdt(p.amount_paisa, "bn")} (${p.payment_method}) ভাড়া গৃহীত হয়েছে। ধন্যবাদ।`
-                                      : `RentReady Receipt: ${formatBdt(p.amount_paisa, "en")} (${p.payment_method}) received from ${p.tenants!.full_name}. Thank you.`
-                                })
-                              }
-                            >
-                              <Send className="h-3.5 w-3.5" aria-hidden="true" />
-                            </Button>
-                          )}
-                          {!p.is_reversal && (
+                          <Button
+                            variant="secondary"
+                            size="icon"
+                            aria-label={locale === "bn" ? "ডিজিটাল রসিদ" : "Digital receipt"}
+                            onClick={() => setActiveReceipt(toReceiptData(p))}
+                          >
+                            <FileText className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                          </Button>
+                          {!p.is_reversal && !reversedPaymentIds.has(p.id) && (
                             <Button
                               variant="ghost"
                               size="icon"
@@ -1165,6 +1439,16 @@ export function FinanceView({
               </Card>
             </div>
           )}
+          {/* SUB-TAB 4: MONTHLY OWNER REPORT (PER BUILDING) */}
+          {subTab === "reports" && (
+            <OwnerReportView
+              accessToken={accessToken}
+              locale={locale}
+              properties={properties}
+              ownerName={ownerName}
+              onToast={onToast}
+            />
+          )}
         </>
       )}
 
@@ -1285,6 +1569,64 @@ export function FinanceView({
               </div>
             </div>
 
+            <Field
+              id="payment-ref-input"
+              label={
+                locale === "bn"
+                  ? "রেফারেন্স নম্বর / TrxID (ঐচ্ছিক)"
+                  : "Payment Reference / TrxID (Optional)"
+              }
+              hint={
+                locale === "bn"
+                  ? "ডুপ্লিকেট এন্ট্রি এড়াতে এবং স্টেটমেন্ট মিলাতে বিকাশ/নগদ TrxID লিখুন।"
+                  : "Enter bKash/Nagad/Bank TrxID to prevent duplicates and enable reconciliation."
+              }
+            >
+              <Input
+                id="payment-ref-input"
+                type="text"
+                maxLength={80}
+                value={payRefNo}
+                onChange={(e) => setPayRefNo(e.target.value)}
+                placeholder={locale === "bn" ? "যেমন: BK9A82C1" : "e.g. BK9A82C1"}
+                className="font-mono text-xs!"
+              />
+            </Field>
+
+            {checkingWarnings && (
+              <p className="text-[11px] text-[var(--ink-muted)]">
+                {locale === "bn"
+                  ? "ডুপ্লিকেট ও বকেয়া যাচাই করা হচ্ছে..."
+                  : "Checking for duplicates and mismatches..."}
+              </p>
+            )}
+
+            {payWarnings.length > 0 && (
+              <div className="space-y-2">
+                {payWarnings.map((w) => (
+                  <div
+                    key={w.code}
+                    role="alert"
+                    className={`flex items-start gap-2 rounded-lg border px-3 py-2.5 text-xs ${
+                      w.severity === "high"
+                        ? "border-rose-200 bg-rose-50 text-rose-900"
+                        : w.severity === "warning"
+                          ? "border-amber-200 bg-amber-50 text-amber-900"
+                          : "border-sky-200 bg-sky-50 text-sky-900"
+                    }`}
+                  >
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <div>
+                      <p className="font-bold">{locale === "bn" ? w.title_bn : w.title_en}</p>
+                      <p className="mt-0.5 leading-relaxed">
+                        {locale === "bn" ? w.detail_bn : w.detail_en}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setSelectedObl(null)}>
                 {t(locale, "cancel")}
@@ -1296,6 +1638,106 @@ export function FinanceView({
           </form>
         )}
       </Modal>
+
+      {/* UTILITY / SERVICE CHARGE MODAL */}
+      <Modal
+        open={Boolean(utilityObl)}
+        onClose={() => setUtilityObl(null)}
+        titleId="utility-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={locale === "bn" ? "ইউটিলিটি ও সার্ভিস চার্জ" : "Utility & Service Charge"}
+        subtitle={
+          utilityObl
+            ? `${utilityObl.tenant_name} · ${utilityObl.unit_code} · ${formatBillingMonth(utilityObl.billing_month, locale)}`
+            : undefined
+        }
+      >
+        {utilityObl && (
+          <form onSubmit={saveUtilityCharge} className="space-y-4">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-rail)] px-3.5 py-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-[var(--ink-muted)]">
+                  {locale === "bn" ? "মূল ভাড়া" : "Base Monthly Rent"}
+                </span>
+                <strong className="tabular-nums text-[var(--ink-primary)]">
+                  {formatBdt(
+                    utilityObl.base_rent_paisa ??
+                      utilityObl.amount_due_paisa - (utilityObl.utility_charges_paisa ?? 0),
+                    locale
+                  )}
+                </strong>
+              </div>
+            </div>
+
+            <Field
+              id="utility-charge-input"
+              label={
+                locale === "bn"
+                  ? "গ্যাস / পানি / সার্ভিস চার্জ (টাকা)"
+                  : "Gas / Water / Service Charge (BDT)"
+              }
+              hint={
+                locale === "bn"
+                  ? "মোট বিল এবং বকেয়া স্বয়ংক্রিয়ভাবে পুনরায় হিসাব হবে।"
+                  : "Total bill and remaining balance recalculate automatically in the ledger."
+              }
+            >
+              <Input
+                id="utility-charge-input"
+                type="number"
+                min="0"
+                step="0.01"
+                value={utilityAmountBdt}
+                onChange={(e) => setUtilityAmountBdt(e.target.value)}
+                placeholder="0"
+                className="tabular-nums font-bold"
+              />
+            </Field>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="secondary" onClick={() => setUtilityObl(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="primary" loading={savingUtility}>
+                {locale === "bn" ? "চার্জ আপডেট করুন" : "Update Charge"}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* DIGITAL RECEIPT PREVIEW & DOWNLOAD MODAL */}
+      <ReceiptModal
+        receipt={activeReceipt}
+        locale={locale}
+        onClose={() => setActiveReceipt(null)}
+        onToast={onToast}
+        onSendSms={(rec) => {
+          const match = payments.find((p) => p.id === rec.id);
+          setActiveReceipt(null);
+          if (match && match.tenants?.phone_e164) {
+            onOpenSms({
+              tenantId: match.tenant_id,
+              tenantName: match.tenants.full_name,
+              phoneE164: match.tenants.phone_e164,
+              templateType: "payment_receipt",
+              initialMessage:
+                locale === "bn"
+                  ? `RentReady রসিদ: ${match.tenants.full_name}, আপনার ${formatBdt(match.amount_paisa, "bn")} (${match.payment_method}${match.reference_no ? `, Ref: ${match.reference_no}` : ""}) ভাড়া গৃহীত হয়েছে। ধন্যবাদ।`
+                  : `RentReady Receipt: ${formatBdt(match.amount_paisa, "en")} (${match.payment_method}${match.reference_no ? `, Ref: ${match.reference_no}` : ""}) received from ${match.tenants.full_name}. Thank you.`
+            });
+          }
+        }}
+      />
+
+      {/* PAYMENT REFERENCE RECONCILIATION MODAL */}
+      <ReconciliationModal
+        open={reconcileOpen}
+        locale={locale}
+        payments={reconcileInputs}
+        onClose={() => setReconcileOpen(false)}
+      />
 
       {/* IMMUTABLE REVERSAL MODAL */}
       <Modal

@@ -23,6 +23,10 @@ import {
   requireAuth
 } from "../lib/supabase.js";
 import {
+  detectPaymentWarnings,
+  type ExistingPaymentSnapshot
+} from "../modules/finance/reconciliation.js";
+import {
   buildRentReminderSms,
   dispatchApplinkSmsViaRelay
 } from "../modules/notifications/applink.js";
@@ -412,11 +416,31 @@ export function createVoiceRoutes(
                 : "monthly_rent"
             : null;
 
+        let paymentWarnings: ReturnType<typeof detectPaymentWarnings> = [];
+        if (payload.intent === "record_rent_payment" && effectiveAmountPaisa !== null) {
+          const { data: recentPays } = await supabase
+            .from("payments")
+            .select(
+              "id, tenancy_id, amount_paisa, paid_at, reference_no, payment_method, is_reversal, reversal_of_payment_id"
+            )
+            .order("paid_at", { ascending: false })
+            .limit(150);
+
+          paymentWarnings = detectPaymentWarnings({
+            tenancyId: resolved.match.tenancy_id,
+            amountPaisa: effectiveAmountPaisa,
+            outstandingPaisa: totalOutstanding,
+            referenceNo: payload.reference_no ?? null,
+            existingPayments: (recentPays ?? []) as ExistingPaymentSnapshot[]
+          });
+        }
+
         resolvedEntities = {
           tenancy: resolved.match,
           total_outstanding_paisa: totalOutstanding,
           effective_amount_paisa: effectiveAmountPaisa,
           amount_source: amountSource,
+          warnings: paymentWarnings,
           is_banglalink: isBanglalinkPrefix(resolved.match.tenant_phone),
           sms_preview: smsPreview
         };

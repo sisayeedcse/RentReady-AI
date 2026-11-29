@@ -628,6 +628,7 @@ export function App() {
                   key={financeNavKey}
                   accessToken={token}
                   locale={locale}
+                  ownerName={cleanUserName || undefined}
                   initialSubTab={financeInitialTab}
                   onOpenSms={setSmsDraft}
                   onToast={showToast}

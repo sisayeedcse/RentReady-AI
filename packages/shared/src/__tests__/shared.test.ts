@@ -11,10 +11,12 @@ import {
 import { isBanglalinkPrefix, normalizeBdPhone, toApplinkAddress } from "../phone.js";
 import { requiresConfirmation, VoiceActionPayloadSchema } from "../schemas/actions.js";
 import {
+  CheckPaymentWarningsSchema,
   CreateExpenseRequestSchema,
   GenerateObligationsSchema,
   MAX_SAFE_AMOUNT_PAISA,
   RecordPaymentRequestSchema,
+  UpdateObligationUtilitySchema,
   UpdateProfileSchema
 } from "../schemas/domain.js";
 
@@ -106,9 +108,22 @@ describe("AI Voice Action Contracts", () => {
     expect(missingBoth.success).toBe(false);
   });
 
-  it("validates UpdateProfileSchema cleanly", () => {
+  it("validates UpdateProfileSchema, CheckPaymentWarningsSchema, and UpdateObligationUtilitySchema", () => {
     expect(UpdateProfileSchema.safeParse({ full_name: "Md. Kamal Hossain", phone: "01924112064" }).success).toBe(true);
     expect(UpdateProfileSchema.safeParse({ full_name: "A" }).success).toBe(false);
+
+    expect(
+      CheckPaymentWarningsSchema.safeParse({
+        tenancy_id: "11111111-1111-4111-8111-111111111111",
+        amount_paisa: 800_000,
+        reference_no: "BK9A82C1"
+      }).success
+    ).toBe(true);
+
+    expect(UpdateObligationUtilitySchema.safeParse({ utility_charges_paisa: 0 }).success).toBe(true);
+    expect(UpdateObligationUtilitySchema.safeParse({ utility_charges_paisa: 150_000 }).success).toBe(true);
+    expect(UpdateObligationUtilitySchema.safeParse({ utility_charges_paisa: -100 }).success).toBe(false);
+    expect(UpdateObligationUtilitySchema.safeParse({ utility_charges_paisa: 10.5 }).success).toBe(false);
   });
 
   it("marks read-only queries as not requiring confirmation", () => {
