@@ -18,8 +18,8 @@ INSTALL_DIR="/opt/rentready"
 RELAY_DIR="${INSTALL_DIR}/services/applink-relay"
 ENV_FILE="${RELAY_DIR}/.env"
 
-# Detect GCP static external IPv4 from metadata server (fallback to ipify)
-STATIC_IP="$(curl -fsS -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip 2>/dev/null || curl -fsS https://api.ipify.org)"
+# Detect public static IPv4 (works on Azure, GCP, DigitalOcean, AWS, or any Linux VPS)
+STATIC_IP="$(curl -fsS --connect-timeout 3 https://api.ipify.org || curl -fsS --connect-timeout 2 -H 'Metadata:true' 'http://169.254.169.254/metadata/instance/network/interface/0/ipv4/ipAddress/0/publicIpAddress?api-version=2021-02-01&format=text')"
 if [[ ! "${STATIC_IP}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "ERROR: Could not detect a valid public IPv4 address (got: '${STATIC_IP}')."
   exit 1
