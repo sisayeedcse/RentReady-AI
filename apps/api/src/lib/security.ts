@@ -22,6 +22,72 @@ const ALLOWED_AUDIO_MIME_TYPES = new Set([
   "audio/flac"
 ]);
 
+const ALLOWED_IMAGE_MIME_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
+export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
+
+/**
+ * Validates BOTH declared MIME type AND binary magic bytes of uploaded images.
+ * Prevents uploading disguised HTML, SVG/XSS, scripts, or executables into Supabase Storage.
+ */
+export function validateImageUpload(
+  rawMimeType: string,
+  buffer: ArrayBufferLike
+):
+  | { ok: true; normalizedMimeType: "image/jpeg" | "image/png" | "image/webp"; extension: "jpg" | "png" | "webp" }
+  | { ok: false; error: string } {
+  const baseMime = (rawMimeType || "").split(";")[0]?.trim().toLowerCase() ?? "";
+  if (baseMime && !ALLOWED_IMAGE_MIME_TYPES.has(baseMime)) {
+    return {
+      ok: false,
+      error: "Unsupported image format. Please upload a JPEG, PNG, or WebP photo."
+    };
+  }
+
+  const bytes = new Uint8Array(buffer);
+  if (bytes.length < 12) {
+    return { ok: false, error: "Image file is empty or corrupted." };
+  }
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    return { ok: false, error: "Photo exceeds the 5 MB maximum file size." };
+  }
+
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return { ok: true, normalizedMimeType: "image/jpeg", extension: "jpg" };
+  }
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return { ok: true, normalizedMimeType: "image/png", extension: "png" };
+  }
+  // WebP: RIFF .... WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return { ok: true, normalizedMimeType: "image/webp", extension: "webp" };
+  }
+
+  return {
+    ok: false,
+    error: "Invalid image signature. Only genuine JPEG, PNG, and WebP photos are allowed."
+  };
+}
+
 /**
  * Strips CR/LF and ASCII control characters to prevent log injection.
  */
@@ -212,7 +278,7 @@ export function corsAndOriginMiddleware(): MiddlewareHandler<{
     }
 
     c.header("Access-Control-Allow-Origin", origin);
-    c.header("Access-Control-Allow-Methods", "GET, POST, PATCH, OPTIONS");
+    c.header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS");
     c.header("Access-Control-Allow-Headers", "Authorization, Content-Type");
     c.header("Access-Control-Max-Age", "600");
 

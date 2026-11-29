@@ -4,9 +4,11 @@ import { signRelayPayloadWebCrypto } from "../lib/hmac.js";
 import {
   escapeIlikePattern,
   mapSafeDbError,
+  MAX_IMAGE_BYTES,
   runWithPgrst201Fallback,
   sanitizeLogValue,
-  validateAudioUpload
+  validateAudioUpload,
+  validateImageUpload
 } from "../lib/security.js";
 import {
   dispatchApplinkSmsViaRelay,
@@ -123,6 +125,45 @@ describe("Audio File Magic-Byte & MIME Validation", () => {
 
     const exePayload = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00]).buffer;
     expect(validateAudioUpload("audio/mpeg", exePayload).ok).toBe(false);
+  });
+});
+
+describe("Image File Magic-Byte & MIME Validation", () => {
+  it("accepts genuine JPEG, PNG, and WebP binary headers", () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]).buffer;
+    expect(validateImageUpload("image/jpeg", jpeg)).toEqual({
+      ok: true,
+      normalizedMimeType: "image/jpeg",
+      extension: "jpg"
+    });
+
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d]).buffer;
+    expect(validateImageUpload("image/png", png)).toEqual({
+      ok: true,
+      normalizedMimeType: "image/png",
+      extension: "png"
+    });
+
+    const webp = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]).buffer;
+    expect(validateImageUpload("image/webp", webp)).toEqual({
+      ok: true,
+      normalizedMimeType: "image/webp",
+      extension: "webp"
+    });
+  });
+
+  it("rejects spoofed HTML, SVG, and oversized (>5 MB) payloads", () => {
+    const htmlPayload = new TextEncoder().encode("<html><script>alert(1)</script></html>").buffer;
+    expect(validateImageUpload("image/jpeg", htmlPayload).ok).toBe(false);
+
+    const svgPayload = new TextEncoder().encode("<svg xmlns='http://www.w3.org/2000/svg'></svg>").buffer;
+    expect(validateImageUpload("image/svg+xml", svgPayload).ok).toBe(false);
+
+    const oversized = new Uint8Array(MAX_IMAGE_BYTES + 1);
+    oversized[0] = 0xff;
+    oversized[1] = 0xd8;
+    oversized[2] = 0xff;
+    expect(validateImageUpload("image/jpeg", oversized.buffer).ok).toBe(false);
   });
 });
 

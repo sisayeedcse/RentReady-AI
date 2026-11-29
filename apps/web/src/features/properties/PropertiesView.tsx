@@ -1,6 +1,7 @@
 import { addPaisa, bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
 import { Archive, Building2, Home, MapPin, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { MediaGallery } from "../../components/MediaGallery";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select } from "../../components/ui/Input";
@@ -791,6 +792,14 @@ export function PropertiesView({
                 </Button>
               </div>
             </div>
+
+            <MediaGallery
+              accessToken={accessToken}
+              locale={locale}
+              entityType="property"
+              entityId={editingProperty.id}
+              onToast={onToast}
+            />
           </form>
         )}
       </Modal>
@@ -891,6 +900,14 @@ export function PropertiesView({
                 {locale === "bn" ? "আপডেট সেভ করুন" : "Save Changes"}
               </Button>
             </div>
+
+            <MediaGallery
+              accessToken={accessToken}
+              locale={locale}
+              entityType="unit"
+              entityId={editingUnit.id}
+              onToast={onToast}
+            />
           </form>
         )}
       </Modal>

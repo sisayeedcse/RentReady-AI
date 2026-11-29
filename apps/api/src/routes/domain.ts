@@ -33,7 +33,9 @@ import {
   createRateLimiter,
   logSecurityEvent,
   mapSafeDbError,
-  runWithPgrst201Fallback
+  MAX_IMAGE_BYTES,
+  runWithPgrst201Fallback,
+  validateImageUpload
 } from "../lib/security.js";
 import {
   type AuthVariables,
@@ -80,41 +82,37 @@ export function createDomainRoutes(
     keyBy: "user_or_ip"
   });
 
+  const mediaUploadRateLimiter = createRateLimiter({
+    bucketName: "media_upload",
+    maxRequests: 30,
+    windowMs: 15 * 60_000,
+    keyBy: "user_or_ip"
+  });
+
   // 0. Landlord Profile (RLS: id = auth.uid())
   r.get("/profile", async (c) => {
-    const [profileRes, closureRes] = await Promise.all([
-      c.var.supabase
-        .from("profiles")
-        .select("id, full_name, phone_e164, preferred_lang, created_at, updated_at")
-        .eq("id", c.var.userId)
-        .maybeSingle(),
-      c.var.supabase
-        .from("audit_logs")
-        .select("created_at")
-        .eq("entity_type", "profile")
-        .eq("entity_id", c.var.userId)
-        .eq("action", "request_account_closure")
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle()
-    ]);
+    const { data, error } = await c.var.supabase
+      .from("profiles")
+      .select(
+        "id, full_name, phone_e164, preferred_lang, phone_verified_at, account_status, closure_requested_at, created_at, updated_at"
+      )
+      .eq("id", c.var.userId)
+      .maybeSingle();
 
-    if (profileRes.error) {
-      const mapped = mapSafeDbError(profileRes.error, "get_profile", c.var.requestId);
+    if (error) {
+      const mapped = mapSafeDbError(error, "get_profile", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
 
-    const baseProfile = profileRes.data ?? {
-      id: c.var.userId,
-      full_name: "",
-      phone_e164: null,
-      preferred_lang: "bn"
-    };
-
     return c.json({
-      data: {
-        ...baseProfile,
-        closure_requested_at: closureRes.data?.created_at ?? null
+      data: data ?? {
+        id: c.var.userId,
+        full_name: "",
+        phone_e164: null,
+        preferred_lang: "bn",
+        phone_verified_at: null,
+        account_status: "active",
+        closure_requested_at: null
       }
     });
   });
@@ -1803,6 +1801,12 @@ export function createDomainRoutes(
       return c.json({ error: res.statusDetail, status_code: res.statusCode }, 400);
     }
 
+    const verifiedAt = new Date().toISOString();
+    await c.var.supabase
+      .from("profiles")
+      .update({ phone_verified_at: verifiedAt })
+      .eq("id", c.var.userId);
+
     await c.var.supabase.from("audit_logs").insert({
       landlord_id: c.var.userId,
       actor_user_id: c.var.userId,
@@ -1813,11 +1817,217 @@ export function createDomainRoutes(
       after_data: {
         provider: "applink_otp",
         status_code: res.statusCode,
-        verified_at: new Date().toISOString()
+        verified_at: verifiedAt
       }
     });
 
-    return c.json({ ok: true, status_code: res.statusCode });
+    return c.json({ ok: true, status_code: res.statusCode, phone_verified_at: verifiedAt });
+  });
+
+  // 11d. Private Property, Unit & Maintenance Photo Attachments (Supabase Storage 'property-media' + RLS)
+  const MEDIA_BUCKET = "property-media";
+  const MediaEntityTypeSchema = z.enum(["property", "unit", "maintenance_request"]);
+
+  r.get("/media", async (c) => {
+    const entityTypeParsed = MediaEntityTypeSchema.safeParse(c.req.query("entity_type"));
+    const entityIdParsed = UuidSchema.safeParse(c.req.query("entity_id"));
+    if (!entityTypeParsed.success || !entityIdParsed.success) {
+      return c.json({ error: "Valid entity_type and entity_id query parameters are required" }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: rows, error } = await supabase
+      .from("media_attachments")
+      .select("id, entity_type, entity_id, storage_path, mime_type, byte_size, caption, created_at")
+      .eq("entity_type", entityTypeParsed.data)
+      .eq("entity_id", entityIdParsed.data)
+      .order("created_at", { ascending: false })
+      .limit(20);
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_media", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const items = rows ?? [];
+    if (items.length === 0) {
+      return c.json({ data: [] });
+    }
+
+    const paths = items.map((item) => item.storage_path);
+    const { data: signedList } = await supabase.storage
+      .from(MEDIA_BUCKET)
+      .createSignedUrls(paths, 900);
+
+    const signedByPath = new Map<string, string>();
+    for (const entry of signedList ?? []) {
+      if (entry.path && entry.signedUrl) {
+        signedByPath.set(entry.path, entry.signedUrl);
+      }
+    }
+
+    return c.json({
+      data: items.map((item) => ({
+        ...item,
+        signed_url: signedByPath.get(item.storage_path) ?? null
+      }))
+    });
+  });
+
+  r.post("/media/upload", mediaUploadRateLimiter, async (c) => {
+    const contentLength = c.req.header("content-length");
+    if (contentLength && Number(contentLength) > MAX_IMAGE_BYTES + 256 * 1024) {
+      return c.json({ error: "Photo exceeds the 5 MB maximum file size." }, 413);
+    }
+
+    const formData = await c.req.formData().catch(() => null);
+    if (!formData) {
+      return c.json({ error: "Expected multipart/form-data upload" }, 400);
+    }
+
+    const entityTypeParsed = MediaEntityTypeSchema.safeParse(formData.get("entity_type"));
+    const entityIdParsed = UuidSchema.safeParse(formData.get("entity_id"));
+    if (!entityTypeParsed.success || !entityIdParsed.success) {
+      return c.json({ error: "Valid entity_type and entity_id are required" }, 400);
+    }
+
+    const rawCaption = formData.get("caption");
+    const caption =
+      typeof rawCaption === "string" && rawCaption.trim().length > 0
+        ? rawCaption.trim().slice(0, 200)
+        : null;
+
+    const fileEntry = formData.get("file") as File | string | null;
+    if (!fileEntry || typeof fileEntry === "string") {
+      return c.json({ error: "Image file is required" }, 400);
+    }
+
+    const arrayBuffer = await fileEntry.arrayBuffer();
+    const imgCheck = validateImageUpload(fileEntry.type, arrayBuffer);
+    if (!imgCheck.ok) {
+      return c.json({ error: imgCheck.error }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const parentTable =
+      entityTypeParsed.data === "property"
+        ? "properties"
+        : entityTypeParsed.data === "unit"
+          ? "units"
+          : "maintenance_requests";
+
+    const { data: ownedParent } = await supabase
+      .from(parentTable)
+      .select("id")
+      .eq("id", entityIdParsed.data)
+      .maybeSingle();
+    if (!ownedParent) {
+      return c.json({ error: "Target record not found or access denied" }, 404);
+    }
+
+    const storagePath = `${c.var.userId}/${entityTypeParsed.data}/${entityIdParsed.data}/${crypto.randomUUID()}.${imgCheck.extension}`;
+    const { error: uploadErr } = await supabase.storage
+      .from(MEDIA_BUCKET)
+      .upload(storagePath, arrayBuffer, {
+        contentType: imgCheck.normalizedMimeType,
+        upsert: false
+      });
+
+    if (uploadErr) {
+      logSecurityEvent("warn", "media_storage_upload_failed", {
+        request_id: c.var.requestId,
+        detail: uploadErr.message
+      });
+      return c.json(
+        { error: "Unable to upload photo to storage right now. Check bucket permissions." },
+        502
+      );
+    }
+
+    const { data: inserted, error: insertErr } = await supabase
+      .from("media_attachments")
+      .insert({
+        landlord_id: c.var.userId,
+        entity_type: entityTypeParsed.data,
+        entity_id: entityIdParsed.data,
+        storage_path: storagePath,
+        mime_type: imgCheck.normalizedMimeType,
+        byte_size: arrayBuffer.byteLength,
+        caption
+      })
+      .select("id, entity_type, entity_id, storage_path, mime_type, byte_size, caption, created_at")
+      .single();
+
+    if (insertErr) {
+      await supabase.storage.from(MEDIA_BUCKET).remove([storagePath]).catch(() => {});
+      const mapped = mapSafeDbError(insertErr, "insert_media_attachment", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: entityTypeParsed.data,
+      entity_id: entityIdParsed.data,
+      action: "upload_media",
+      source: "ui",
+      after_data: {
+        media_id: inserted.id,
+        mime_type: inserted.mime_type,
+        byte_size: inserted.byte_size
+      }
+    });
+
+    const { data: signed } = await supabase.storage
+      .from(MEDIA_BUCKET)
+      .createSignedUrl(storagePath, 900);
+
+    return c.json({ data: { ...inserted, signed_url: signed?.signedUrl ?? null } }, 201);
+  });
+
+  r.delete("/media/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid media ID" }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: existing, error: fetchErr } = await supabase
+      .from("media_attachments")
+      .select("id, entity_type, entity_id, storage_path")
+      .eq("id", idParsed.data)
+      .maybeSingle();
+
+    if (fetchErr) {
+      const mapped = mapSafeDbError(fetchErr, "get_media_for_delete", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (!existing) {
+      return c.json({ error: "Photo not found or access denied" }, 404);
+    }
+
+    await supabase.storage.from(MEDIA_BUCKET).remove([existing.storage_path]).catch(() => {});
+
+    const { error: delErr } = await supabase
+      .from("media_attachments")
+      .delete()
+      .eq("id", existing.id);
+    if (delErr) {
+      const mapped = mapSafeDbError(delErr, "delete_media_attachment", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: existing.entity_type,
+      entity_id: existing.entity_id,
+      action: "delete_media",
+      source: "ui",
+      before_data: { media_id: existing.id }
+    });
+
+    return c.json({ ok: true, deleted_id: existing.id });
   });
 
   // 12. PDPA Self-Service Full Data Export & Account Closure Request (strictly RLS-scoped user JWT; zero service_role)
@@ -1831,6 +2041,19 @@ export function createDomainRoutes(
     }
 
     const requestedAt = new Date().toISOString();
+    const { error: profErr } = await c.var.supabase
+      .from("profiles")
+      .update({
+        account_status: "closure_requested",
+        closure_requested_at: requestedAt
+      })
+      .eq("id", c.var.userId);
+
+    if (profErr) {
+      const mapped = mapSafeDbError(profErr, "update_profile_closure", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
     const { error } = await c.var.supabase.from("audit_logs").insert({
       landlord_id: c.var.userId,
       actor_user_id: c.var.userId,

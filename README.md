@@ -4,7 +4,7 @@
 **Theme / Category:** Theme 4 — Frontier Technologies & Resilient Systems / Category 11: Agentic AI & Autonomous Systems (SDG 8, 9)  
 **Live Production URL:** `https://rentready-ai.thenerds.workers.dev`  
 **Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com` *(outbound via Fixie Static IPv4: `52.87.82.133`, `52.5.155.132`)*  
-**Status:** Production-Deployed (\$0/mo Full Stack) • **84/84 Automated Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **22/22 Live Production Checks Passed**
+**Status:** Production-Deployed (\$0/mo Full Stack) • **86/86 Automated Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **Live Production Verified**
 
 ---
 
@@ -42,7 +42,7 @@ docs/                  # Deployment runbook, security operations, planning specs
 ```bash
 pnpm install
 pnpm typecheck   # Strict tsc --noEmit across all 4 workspace packages
-pnpm test        # 84/84 Vitest tests (shared 27, applink-relay 10, api 34, web 13)
+pnpm test        # 86/86 Vitest tests (shared 27, applink-relay 10, api 36, web 13)
 pnpm build       # Production Vite code-split SPA + Worker typecheck
 pnpm audit --prod
 ```

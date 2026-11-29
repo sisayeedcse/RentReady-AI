@@ -2,6 +2,7 @@ import { getDhakaDateString } from "@rentready/shared/date";
 import { addPaisa, bdtToPaisa, formatBdt } from "@rentready/shared/money";
 import { ChevronDown, ChevronUp, MessageSquare, Plus, Receipt, Send, Wrench } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { MediaGallery } from "../../components/MediaGallery";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Select, Textarea } from "../../components/ui/Input";
@@ -475,8 +476,8 @@ export function MaintenanceView({
                     <MessageSquare className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
                     <span>
                       {locale === "bn"
-                        ? `আপডেট ও নোট (${ticketNotes.length})`
-                        : `Updates & Notes (${ticketNotes.length})`}
+                        ? `আপডেট, নোট ও ছবি (${ticketNotes.length})`
+                        : `Updates, Notes & Photos (${ticketNotes.length})`}
                     </span>
                     {isExpanded ? (
                       <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -559,6 +560,14 @@ export function MaintenanceView({
                         <span>{locale === "bn" ? "যোগ করুন" : "Post"}</span>
                       </Button>
                     </form>
+
+                    <MediaGallery
+                      accessToken={accessToken}
+                      locale={locale}
+                      entityType="maintenance_request"
+                      entityId={m.id}
+                      onToast={onToast}
+                    />
                   </div>
                 )}
               </article>
