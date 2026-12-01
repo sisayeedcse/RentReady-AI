@@ -188,9 +188,11 @@ jobs:
       - name: Build production SPA (zero source maps)
         if: steps.check.outputs.configured == 'true'
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          RAW_VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
         run: |
+          # Normalize VITE_SUPABASE_URL to clean base origin (strips accidental /rest/v1/ suffix)
+          export VITE_SUPABASE_URL=$(node -e 'console.log(new URL(process.env.RAW_VITE_SUPABASE_URL.trim()).origin)')
           pnpm --filter @rentready/web build
           if find apps/web/dist -name '*.map' | grep -q .; then
             echo "Source maps found in production build!"
