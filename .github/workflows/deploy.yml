@@ -138,7 +138,9 @@ jobs:
           SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
           SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
         run: |
-          supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          # Normalize project ref in case a full https://<ref>.supabase.co URL was stored
+          CLEAN_REF=$(printf '%s' "$SUPABASE_PROJECT_REF" | sed -E 's#^https?://##; s#\.supabase\.co.*$##; s#/$##')
+          supabase link --project-ref "$CLEAN_REF"
           supabase db push --password "$SUPABASE_DB_PASSWORD"
 
   deploy-cloudflare:
