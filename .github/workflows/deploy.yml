@@ -141,7 +141,7 @@ jobs:
           # Normalize project ref in case a full https://<ref>.supabase.co URL was stored
           CLEAN_REF=$(printf '%s' "$SUPABASE_PROJECT_REF" | sed -E 's#^https?://##; s#\.supabase\.co.*$##; s#/$##')
           supabase link --project-ref "$CLEAN_REF"
-          supabase db push --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --remote --password "$SUPABASE_DB_PASSWORD"
 
   deploy-cloudflare:
     name: Deploy Cloudflare Worker & Web SPA
