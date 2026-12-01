@@ -64,6 +64,7 @@ export async function dispatchApplinkSmsViaRelay(params: {
   relayUrl: string;
   sharedSecret: string;
   phoneE164: string;
+  applinkSubscriberId?: string | null;
   message: string;
   allowInsecureHttpRelay?: boolean;
   fetchImpl?: typeof fetch;
@@ -72,6 +73,7 @@ export async function dispatchApplinkSmsViaRelay(params: {
     relayUrl,
     sharedSecret,
     phoneE164,
+    applinkSubscriberId,
     message,
     allowInsecureHttpRelay = false,
     fetchImpl = (...args: Parameters<typeof fetch>) => globalThis.fetch(...args)
@@ -89,9 +91,13 @@ export async function dispatchApplinkSmsViaRelay(params: {
   }
 
   const endpoint = `${relayUrl.replace(/\/+$/, "")}/relay/applink/sms/send`;
+  const destinationAddress =
+    applinkSubscriberId && applinkSubscriberId.startsWith("tel:")
+      ? applinkSubscriberId.trim()
+      : toApplinkAddress(phoneE164);
   const rawBody = JSON.stringify({
     message,
-    destinationAddresses: [toApplinkAddress(phoneE164)],
+    destinationAddresses: [destinationAddress],
     deliveryStatusRequest: "0"
   });
 
@@ -152,6 +158,8 @@ export async function dispatchApplinkSmsViaRelay(params: {
 
 export interface ApplinkOtpRelayResult extends ApplinkRelayResult {
   referenceNo: string | null;
+  subscriberId?: string | null;
+  subscriptionStatus?: string | null;
 }
 
 async function postSignedRelayJson<T extends Partial<ApplinkRelayResult>>(params: {
@@ -286,7 +294,7 @@ export async function verifyApplinkOtpViaRelay(params: {
     fetchImpl: params.fetchImpl
   });
 
-  if (!res.ok) return { ...res.error, referenceNo: params.referenceNo };
+  if (!res.ok) return { ...res.error, referenceNo: params.referenceNo, subscriberId: null, subscriptionStatus: null };
   return {
     ok: res.data.ok === true && res.data.statusCode === "S1000",
     httpStatus: res.data.httpStatus ?? res.status,
@@ -294,6 +302,9 @@ export async function verifyApplinkOtpViaRelay(params: {
     statusDetail: String(res.data.statusDetail ?? "Unknown OTP verify response").slice(0, 200),
     requestId: res.data.requestId ?? null,
     referenceNo: res.data.referenceNo ?? params.referenceNo,
+    subscriberId: typeof res.data.subscriberId === "string" ? res.data.subscriberId : null,
+    subscriptionStatus:
+      typeof res.data.subscriptionStatus === "string" ? res.data.subscriptionStatus : null,
     errorCategory: res.data.errorCategory ?? "unknown"
   };
 }

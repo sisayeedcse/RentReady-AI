@@ -33,6 +33,7 @@ export function selectSmsProviderRoute(phoneE164: string, env: SmsRouterEnv): Sm
 
 export async function dispatchRoutedSms(params: {
   phoneE164: string;
+  applinkSubscriberId?: string | null;
   message: string;
   env: SmsRouterEnv;
   fetchImpl?: typeof fetch;
@@ -105,6 +106,7 @@ export async function dispatchRoutedSms(params: {
     relayUrl: params.env.relayUrl,
     sharedSecret: params.env.relaySecret,
     phoneE164: params.phoneE164,
+    applinkSubscriberId: params.applinkSubscriberId,
     message: params.message,
     allowInsecureHttpRelay: params.env.allowInsecureLocalRelay,
     fetchImpl: params.fetchImpl

@@ -497,6 +497,11 @@ export function createDomainRoutes(
     if (parsed.data.email !== undefined) updatePayload.email = parsed.data.email || null;
     if (parsed.data.notes !== undefined) updatePayload.notes = parsed.data.notes || null;
     if (parsed.data.is_active !== undefined) updatePayload.is_active = parsed.data.is_active;
+    if (parsed.data.applink_subscriber_id !== undefined) {
+      const cleanedSub = parsed.data.applink_subscriber_id?.trim() || null;
+      updatePayload.applink_subscriber_id = cleanedSub;
+      updatePayload.applink_verified_at = cleanedSub ? new Date().toISOString() : null;
+    }
     if (parsed.data.phone !== undefined) {
       try {
         updatePayload.phone_e164 = normalizeBdPhone(parsed.data.phone);
@@ -1369,10 +1374,14 @@ export function createDomainRoutes(
 
     const { data: tenant, error: tErr } = await supabase
       .from("tenants")
-      .select("id, full_name, phone_e164")
+      .select("*")
       .eq("id", parsed.data.tenant_id)
       .single();
     if (tErr || !tenant) return c.json({ error: "Tenant not found" }, 404);
+    const tenantApplinkSubscriberId =
+      typeof (tenant as Record<string, unknown>).applink_subscriber_id === "string"
+        ? ((tenant as Record<string, unknown>).applink_subscriber_id as string)
+        : null;
 
     const { data: notif, error: nErr } = await supabase
       .from("notifications")
@@ -1412,6 +1421,7 @@ export function createDomainRoutes(
 
     const relayRes = await dispatchRoutedSms({
       phoneE164: tenant.phone_e164,
+      applinkSubscriberId: tenantApplinkSubscriberId,
       message: parsed.data.message_body,
       env: {
         relayUrl,
@@ -1802,9 +1812,44 @@ export function createDomainRoutes(
     }
 
     const verifiedAt = new Date().toISOString();
+    if (parsed.data.tenant_id) {
+      const tenantPatch: Record<string, unknown> = { applink_verified_at: verifiedAt };
+      if (res.subscriberId) tenantPatch.applink_subscriber_id = res.subscriberId;
+      await c.var.supabase
+        .from("tenants")
+        .update(tenantPatch)
+        .eq("id", parsed.data.tenant_id);
+
+      await c.var.supabase.from("audit_logs").insert({
+        landlord_id: c.var.userId,
+        actor_user_id: c.var.userId,
+        entity_type: "tenant",
+        entity_id: parsed.data.tenant_id,
+        action: "verify_tenant_applink_otp",
+        source: "ui",
+        after_data: {
+          provider: "applink_otp",
+          status_code: res.statusCode,
+          subscription_status: res.subscriptionStatus ?? null,
+          has_subscriber_id: Boolean(res.subscriberId),
+          verified_at: verifiedAt
+        }
+      });
+
+      return c.json({
+        ok: true,
+        status_code: res.statusCode,
+        subscription_status: res.subscriptionStatus ?? null,
+        subscriber_id: res.subscriberId ?? null,
+        applink_verified_at: verifiedAt
+      });
+    }
+
+    const profilePatch: Record<string, unknown> = { phone_verified_at: verifiedAt };
+    if (res.subscriberId) profilePatch.applink_subscriber_id = res.subscriberId;
     await c.var.supabase
       .from("profiles")
-      .update({ phone_verified_at: verifiedAt })
+      .update(profilePatch)
       .eq("id", c.var.userId);
 
     await c.var.supabase.from("audit_logs").insert({
@@ -1817,11 +1862,18 @@ export function createDomainRoutes(
       after_data: {
         provider: "applink_otp",
         status_code: res.statusCode,
+        subscription_status: res.subscriptionStatus ?? null,
         verified_at: verifiedAt
       }
     });
 
-    return c.json({ ok: true, status_code: res.statusCode, phone_verified_at: verifiedAt });
+    return c.json({
+      ok: true,
+      status_code: res.statusCode,
+      subscription_status: res.subscriptionStatus ?? null,
+      subscriber_id: res.subscriberId ?? null,
+      phone_verified_at: verifiedAt
+    });
   });
 
   // 11d. Private Property, Unit & Maintenance Photo Attachments (Supabase Storage 'property-media' + RLS)

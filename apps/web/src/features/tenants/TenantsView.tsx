@@ -1,6 +1,6 @@
 import { getDhakaDateString } from "@rentready/shared/date";
 import { bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
-import { DoorOpen, Pencil, Phone, Plus, Send, UserCheck, Users } from "lucide-react";
+import { DoorOpen, Pencil, Phone, Plus, Send, ShieldCheck, UserCheck, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -27,6 +27,8 @@ interface TenantRow {
   email?: string | null;
   notes?: string | null;
   is_banglalink: boolean;
+  applink_subscriber_id?: string | null;
+  applink_verified_at?: string | null;
 }
 
 interface UnitRow {
@@ -85,6 +87,14 @@ export function TenantsView({
   const [editTenantPhone, setEditTenantPhone] = useState("");
   const [editTenantEmail, setEditTenantEmail] = useState("");
   const [editTenantNotes, setEditTenantNotes] = useState("");
+  const [editTenantSubscriberId, setEditTenantSubscriberId] = useState("");
+
+  // Link Banglalink AppLink OTP modal
+  const [otpTenant, setOtpTenant] = useState<TenantRow | null>(null);
+  const [otpRefNo, setOtpRefNo] = useState<string | null>(null);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
 
   // End Lease / Move-Out modal
   const [endingLease, setEndingLease] = useState<TenancyRow | null>(null);
@@ -155,7 +165,8 @@ export function TenantsView({
           full_name: editTenantName,
           phone: editTenantPhone,
           email: editTenantEmail.trim(),
-          notes: editTenantNotes.trim() || null
+          notes: editTenantNotes.trim() || null,
+          applink_subscriber_id: editTenantSubscriberId.trim() || null
         })
       });
       setEditingTenant(null);
@@ -165,6 +176,65 @@ export function TenantsView({
       setError(toFriendlyError(err, locale));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function requestTenantOtp() {
+    if (!otpTenant) return;
+    setOtpBusy(true);
+    setOtpError(null);
+    try {
+      const res = await apiFetch<{ reference_no: string | null }>(
+        "/api/auth/otp/request",
+        accessToken,
+        {
+          method: "POST",
+          body: JSON.stringify({ phone: otpTenant.phone_e164 })
+        }
+      );
+      if (!res.reference_no) {
+        throw new Error("AppLink did not return an OTP reference number");
+      }
+      setOtpRefNo(res.reference_no);
+      onToast?.(
+        locale === "bn"
+          ? `${otpTenant.phone_e164} নম্বরে Banglalink OTP পাঠানো হয়েছে!`
+          : `Banglalink OTP sent to ${otpTenant.phone_e164}!`
+      );
+    } catch (err) {
+      setOtpError(toFriendlyError(err, locale));
+    } finally {
+      setOtpBusy(false);
+    }
+  }
+
+  async function verifyTenantOtp(e: React.FormEvent) {
+    e.preventDefault();
+    if (!otpTenant || !otpRefNo || !/^\d{4,8}$/.test(otpCode.trim())) return;
+    setOtpBusy(true);
+    setOtpError(null);
+    try {
+      await apiFetch("/api/auth/otp/verify", accessToken, {
+        method: "POST",
+        body: JSON.stringify({
+          reference_no: otpRefNo,
+          otp: otpCode.trim(),
+          tenant_id: otpTenant.id
+        })
+      });
+      setOtpTenant(null);
+      setOtpRefNo(null);
+      setOtpCode("");
+      onToast?.(
+        locale === "bn"
+          ? "Banglalink AppLink SMS সফলভাবে লিঙ্ক হয়েছে!"
+          : "Banglalink AppLink SMS linked successfully!"
+      );
+      await load();
+    } catch (err) {
+      setOtpError(toFriendlyError(err, locale));
+    } finally {
+      setOtpBusy(false);
     }
   }
 
@@ -541,8 +611,14 @@ export function TenantsView({
                     )}
                   </div>
                   {tn.is_banglalink && (
-                    <Badge tone="emerald">
-                      {locale === "bn" ? "বাংলালিংক SMS" : "BL SMS"}
+                    <Badge tone={tn.applink_subscriber_id ? "emerald" : "amber"}>
+                      {tn.applink_subscriber_id
+                        ? locale === "bn"
+                          ? "AppLink SMS ✓"
+                          : "AppLink SMS ✓"
+                        : locale === "bn"
+                          ? "বাংলালিংক (OTP বাকি)"
+                          : "BL (Link OTP)"}
                     </Badge>
                   )}
                 </div>
@@ -573,6 +649,21 @@ export function TenantsView({
                         {locale === "bn" ? "বরাদ্দ করুন" : "Assign"}
                       </Button>
                     )}
+                    {tn.is_banglalink && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setOtpTenant(tn);
+                          setOtpRefNo(null);
+                          setOtpCode("");
+                          setOtpError(null);
+                        }}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                        {locale === "bn" ? "OTP লিঙ্ক" : "Link OTP"}
+                      </Button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
@@ -581,6 +672,7 @@ export function TenantsView({
                         setEditTenantPhone(tn.phone_e164);
                         setEditTenantEmail(tn.email ?? "");
                         setEditTenantNotes(tn.notes ?? "");
+                        setEditTenantSubscriberId(tn.applink_subscriber_id ?? "");
                       }}
                       aria-label={
                         locale === "bn" ? `${tn.full_name} সম্পাদনা করুন` : `Edit ${tn.full_name}`
@@ -904,6 +996,29 @@ export function TenantsView({
                 onChange={(e) => setEditTenantNotes(e.target.value)}
               />
             </Field>
+            {editingTenant.is_banglalink && (
+              <Field
+                id="edit-tenant-applink-sub"
+                label={
+                  locale === "bn"
+                    ? "AppLink Subscriber ID (ঐচ্ছিক)"
+                    : "AppLink Subscriber ID (Optional)"
+                }
+                hint={
+                  locale === "bn"
+                    ? "OTP ভেরিফিকেশনের মাধ্যমে স্বয়ংক্রিয়ভাবে সেট হয় (যেমন: tel:B%3D... অথবা টেস্টে tel:all)।"
+                    : "Set automatically via AppLink OTP (e.g. tel:B%3D... or tel:all for single-handset testing)."
+                }
+              >
+                <Input
+                  id="edit-tenant-applink-sub"
+                  value={editTenantSubscriberId}
+                  onChange={(e) => setEditTenantSubscriberId(e.target.value)}
+                  placeholder="tel:..."
+                  className="font-mono text-xs"
+                />
+              </Field>
+            )}
             <div className="flex justify-end gap-2 pt-1">
               <Button type="button" variant="secondary" onClick={() => setEditingTenant(null)}>
                 {t(locale, "cancel")}
@@ -913,6 +1028,89 @@ export function TenantsView({
               </Button>
             </div>
           </form>
+        )}
+      </Modal>
+
+      {/* BANGLALINK APPLINK OTP LINK MODAL */}
+      <Modal
+        open={Boolean(otpTenant)}
+        onClose={() => {
+          setOtpTenant(null);
+          setOtpRefNo(null);
+          setOtpCode("");
+          setOtpError(null);
+        }}
+        titleId="tenant-otp-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <ShieldCheck className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+            {locale === "bn"
+              ? "Banglalink AppLink SMS লিঙ্ক (OTP)"
+              : "Link Banglalink AppLink SMS (OTP)"}
+          </span>
+        }
+      >
+        {otpTenant && (
+          <div className="space-y-4">
+            <p className="text-xs leading-relaxed text-[var(--ink-secondary)]">
+              {locale === "bn"
+                ? `${otpTenant.full_name} (${otpTenant.phone_e164}) এর বাংলালিংক নম্বরে OTP পাঠিয়ে AppLink SMS সাবস্ক্রিপশন সক্রিয় করুন।`
+                : `Send an AppLink OTP to ${otpTenant.full_name} (${otpTenant.phone_e164}) to activate Banglalink SMS receipts and reminders.`}
+            </p>
+            {otpError && <AlertBanner tone="error" message={otpError} />}
+            {!otpRefNo ? (
+              <div className="flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setOtpTenant(null)}>
+                  {t(locale, "cancel")}
+                </Button>
+                <Button variant="primary" loading={otpBusy} onClick={() => void requestTenantOtp()}>
+                  {locale === "bn" ? "OTP পাঠান" : "Send AppLink OTP"}
+                </Button>
+              </div>
+            ) : (
+              <form onSubmit={verifyTenantOtp} className="space-y-3">
+                <Field
+                  id="tenant-otp-code"
+                  label={locale === "bn" ? "মোবাইলে আসা OTP কোড দিন" : "Enter OTP from Handset"}
+                  required
+                >
+                  <Input
+                    id="tenant-otp-code"
+                    required
+                    inputMode="numeric"
+                    pattern="[0-9]{4,8}"
+                    maxLength={8}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                    placeholder="12345"
+                    className="tabular-nums font-mono"
+                  />
+                </Field>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setOtpRefNo(null);
+                      setOtpCode("");
+                    }}
+                  >
+                    {locale === "bn" ? "আবার পাঠান" : "Resend"}
+                  </Button>
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    loading={otpBusy}
+                    disabled={otpCode.trim().length < 4}
+                  >
+                    {locale === "bn" ? "যাচাই ও লিঙ্ক করুন" : "Verify & Link"}
+                  </Button>
+                </div>
+              </form>
+            )}
+          </div>
         )}
       </Modal>
 

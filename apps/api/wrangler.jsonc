@@ -8,6 +8,9 @@
     "not_found_handling": "single-page-application",
     "binding": "ASSETS"
   },
+  "vars": {
+    "APPLINK_OTP_ENABLED": "true"
+  },
   "observability": {
     "enabled": true
   },

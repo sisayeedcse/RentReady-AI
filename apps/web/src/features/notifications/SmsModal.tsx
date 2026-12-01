@@ -235,6 +235,13 @@ export function SmsModal({
                 Ref: {result.statusCode} · {result.requestId}
               </p>
             )}
+            {!result.ok && result.statusCode === "E1951" && (
+              <p className="mt-1.5 text-[11px] leading-relaxed font-medium text-amber-900">
+                {locale === "bn"
+                  ? "পরামর্শ: ভাড়াটিয়া ট্যাব থেকে এই বাংলালিংক নম্বরটি 'OTP লিঙ্ক' করুন অথবা সম্পাদনা করে AppLink Subscriber ID যুক্ত করুন।"
+                  : "Tip: Link this Banglalink tenant in the Tenants tab via 'Link OTP' or set their AppLink Subscriber ID in Edit Tenant."}
+              </p>
+            )}
           </div>
         )}
       </div>

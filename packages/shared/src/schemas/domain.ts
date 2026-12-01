@@ -76,13 +76,19 @@ export const CreateTenantSchema = z.object({
   notes: z.string().trim().max(500).optional()
 });
 
+export const ApplinkSubscriberIdSchema = z
+  .string()
+  .trim()
+  .regex(/^tel:[^\s]{3,200}$/, "AppLink Subscriber ID must start with tel: (no spaces)");
+
 export const UpdateTenantSchema = z
   .object({
     full_name: z.string().trim().min(1).max(120).optional(),
     phone: z.string().trim().min(10).max(20).optional(),
     email: z.string().email().max(254).nullable().optional().or(z.literal("")),
     notes: z.string().trim().max(500).nullable().optional(),
-    is_active: z.boolean().optional()
+    is_active: z.boolean().optional(),
+    applink_subscriber_id: ApplinkSubscriberIdSchema.nullable().optional().or(z.literal(""))
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one tenant field is required"
@@ -198,5 +204,6 @@ export const RequestOtpSchema = z.object({
 
 export const VerifyOtpSchema = z.object({
   reference_no: z.string().trim().min(3).max(120),
-  otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits")
+  otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits"),
+  tenant_id: UuidSchema.optional()
 });

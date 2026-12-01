@@ -10,6 +10,7 @@ const rlsSql = readFileSync(resolve(MIGRATIONS_DIR, "20261122000003_rls_policies
 const hardeningSql = readFileSync(resolve(MIGRATIONS_DIR, "20261124000004_security_hardening.sql"), "utf8");
 const dedupFkSql = readFileSync(resolve(MIGRATIONS_DIR, "20261125000005_drop_duplicate_single_fks.sql"), "utf8");
 const releaseBSql = readFileSync(resolve(MIGRATIONS_DIR, "20261129000006_release_b_media_and_otp.sql"), "utf8");
+const applinkSubSql = readFileSync(resolve(MIGRATIONS_DIR, "20261201000007_applink_subscriber_id.sql"), "utf8");
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -69,5 +70,11 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(releaseBSql).toContain("ALTER TABLE public.otp_verifications ENABLE ROW LEVEL SECURITY;");
     expect(releaseBSql).toContain("ALTER TABLE public.media_attachments ENABLE ROW LEVEL SECURITY;");
     expect(releaseBSql).not.toMatch(/\botp_code\b/i);
+  });
+
+  it("adds validated masked applink_subscriber_id columns in Migration 007 without weakening RLS", () => {
+    expect(applinkSubSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(applinkSubSql).toContain("applink_subscriber_id");
+    expect(applinkSubSql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 });

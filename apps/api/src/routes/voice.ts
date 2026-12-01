@@ -997,13 +997,17 @@ export function createVoiceRoutes(
       // Always verify tenant phone authoritatively from DB
       const { data: tenantRow } = await supabase
         .from("tenants")
-        .select("id, full_name, phone_e164")
+        .select("*")
         .eq("id", targetTenancy.tenant_id)
         .single();
       if (!tenantRow) {
         await supabase.from("voice_actions").update({ status: "failed" }).eq("id", actionRow.id);
         return c.json({ error: "Tenant not found" }, 404);
       }
+      const tenantApplinkSubId =
+        typeof (tenantRow as Record<string, unknown>).applink_subscriber_id === "string"
+          ? ((tenantRow as Record<string, unknown>).applink_subscriber_id as string)
+          : null;
 
       const candidateSmsPreview = (targetTenancy as unknown as { sms_preview?: string }).sms_preview;
       let smsText =
@@ -1082,6 +1086,7 @@ export function createVoiceRoutes(
         relayUrl,
         sharedSecret: relaySecret,
         phoneE164: tenantRow.phone_e164,
+        applinkSubscriberId: tenantApplinkSubId,
         message: smsText,
         allowInsecureHttpRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true"
       });
