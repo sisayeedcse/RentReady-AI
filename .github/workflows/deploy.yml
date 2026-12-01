@@ -1,0 +1,259 @@
+name: Deploy Production (Supabase + Cloudflare + Render)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_supabase:
+        description: "Run Supabase database migrations (supabase db push)"
+        type: boolean
+        default: true
+      deploy_cloudflare:
+        description: "Build web SPA and deploy Cloudflare Worker"
+        type: boolean
+        default: true
+      deploy_render:
+        description: "Trigger Render AppLink Relay deploy hook"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# Never cancel an in-flight production migration or deploy mid-flight.
+concurrency:
+  group: deploy-production-main
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify & Detect Changed Services
+    runs-on: ubuntu-latest
+    outputs:
+      supabase: ${{ steps.changes.outputs.supabase }}
+      cloudflare: ${{ steps.changes.outputs.cloudflare }}
+      render: ${{ steps.changes.outputs.render }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Detect changed deployment targets
+        id: changes
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "supabase=${{ inputs.deploy_supabase }}" >> "$GITHUB_OUTPUT"
+            echo "cloudflare=${{ inputs.deploy_cloudflare }}" >> "$GITHUB_OUTPUT"
+            echo "render=${{ inputs.deploy_render }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BASE_SHA="${{ github.event.before }}"
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            CHANGED=$(git diff-tree --no-commit-id --name-only -r HEAD)
+          else
+            CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
+          fi
+
+          echo "Changed files:"
+          echo "$CHANGED"
+
+          if echo "$CHANGED" | grep -qE '^supabase/migrations/'; then
+            echo "supabase=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "supabase=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^(apps/web/|apps/api/|packages/shared/|package\.json$|pnpm-lock\.yaml$)'; then
+            echo "cloudflare=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cloudflare=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          if echo "$CHANGED" | grep -qE '^(services/applink-relay/|package\.json$|pnpm-lock\.yaml$)'; then
+            echo "render=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "render=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Secret leak check
+        run: |
+          if git grep -nE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AIzaSy[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-v1-[0-9A-Za-z]{20,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{20,}|http://fixie:[^@]+@' -- ':!.github/workflows/ci.yml' ':!.github/workflows/deploy.yml'; then
+            echo "Potential leaked credential detected in tracked files!"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Automated Vitest suite (zero live SMS in CI)
+        run: pnpm test
+
+  deploy-supabase:
+    name: Deploy Supabase Migrations
+    needs: verify
+    if: needs.verify.outputs.supabase == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Supabase secrets
+        id: check
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::notice::Skipping Supabase auto-migration: set SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, and SUPABASE_DB_PASSWORD in GitHub Actions secrets to enable."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Supabase CLI
+        if: steps.check.outputs.configured == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Link project and push new SQL migrations
+        if: steps.check.outputs.configured == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+          supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+  deploy-cloudflare:
+    name: Deploy Cloudflare Worker & Web SPA
+    needs: [verify, deploy-supabase]
+    if: >
+      always() &&
+      needs.verify.result == 'success' &&
+      (needs.deploy-supabase.result == 'success' || needs.deploy-supabase.result == 'skipped') &&
+      needs.verify.outputs.cloudflare == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Cloudflare secrets
+        id: check
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::notice::Skipping Cloudflare auto-deploy: set CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, VITE_SUPABASE_URL, and VITE_SUPABASE_ANON_KEY in GitHub Actions secrets to enable."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: pnpm/action-setup@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          version: 10.33.0
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.configured == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        if: steps.check.outputs.configured == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Build production SPA (zero source maps)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          pnpm --filter @rentready/web build
+          if find apps/web/dist -name '*.map' | grep -q .; then
+            echo "Source maps found in production build!"
+            exit 1
+          fi
+
+      - name: Deploy Cloudflare Worker + Static Assets
+        if: steps.check.outputs.configured == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter @rentready/api exec wrangler deploy
+
+      - name: Post-deploy production health & auth smoke check
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          sleep 5
+          HEALTH=$(curl -fsS "https://rentready-ai.thenerds.workers.dev/api/health")
+          echo "$HEALTH" | grep -q '"status":"ok"'
+          AUTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://rentready-ai.thenerds.workers.dev/api/profile")
+          if [ "$AUTH_CODE" != "401" ]; then
+            echo "Expected fail-closed HTTP 401 on /api/profile, got $AUTH_CODE"
+            exit 1
+          fi
+          echo "Cloudflare Worker verified: /api/health=ok, /api/profile=401"
+
+  deploy-render:
+    name: Trigger Render AppLink Relay Deploy
+    needs: verify
+    if: needs.verify.outputs.render == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Render Deploy Hook secret
+        id: check
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$RENDER_DEPLOY_HOOK_URL" ]; then
+            echo "::notice::Skipping Render auto-deploy: set RENDER_DEPLOY_HOOK_URL in GitHub Actions secrets (or enable Auto-Deploy in Render Dashboard)."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger Render Deploy Hook (HTTPS allowlisted)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          case "$RENDER_DEPLOY_HOOK_URL" in
+            https://api.render.com/deploy/*) ;;
+            *)
+              echo "Invalid RENDER_DEPLOY_HOOK_URL: must start with https://api.render.com/deploy/"
+              exit 1
+              ;;
+          esac
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "$RENDER_DEPLOY_HOOK_URL")
+          echo "Render deploy hook HTTP status: $HTTP_CODE"
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Failed to trigger Render deploy hook"
+            exit 1
+          fi
+
+      - name: Check Render Relay health endpoint
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          curl -fsS "https://rentready-applink-relay.onrender.com/health" | grep -q '"status":"ok"'
+          echo "Render AppLink Relay health check passed (build queued/rolling out)."

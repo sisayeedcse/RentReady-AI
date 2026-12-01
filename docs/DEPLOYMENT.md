@@ -13,15 +13,16 @@ This guide covers:
 
 ## Part A: Run Locally on Windows First (5 Minutes)
 
-### 1. Supabase Database Setup (6 Sequential Migrations)
+### 1. Supabase Database Setup (7 Sequential Migrations)
 1. Create a project at `https://supabase.com/dashboard` (Region: Singapore `ap-southeast-1`).
-2. Open **SQL Editor** and run all **6 sequential migrations** in exact order:
+2. Open **SQL Editor** and run all **7 sequential migrations** in exact order:
    - `supabase/migrations/20261122000001_initial_schema.sql`
    - `supabase/migrations/20261122000002_views_and_rpcs.sql`
    - `supabase/migrations/20261122000003_rls_policies.sql`
    - `supabase/migrations/20261124000004_security_hardening.sql`
    - `supabase/migrations/20261125000005_drop_duplicate_single_fks.sql`
    - `supabase/migrations/20261129000006_release_b_media_and_otp.sql` *(adds `otp_verifications`, `media_attachments`, and `profiles` OTP/PDPA closure columns — 21 RLS tables total)*
+   - `supabase/migrations/20261201000007_applink_subscriber_id.sql` *(adds validated masked `applink_subscriber_id` on `profiles` & `tenants` and `applink_verified_at` on `tenants`)*
 3. Under **Authentication → Providers → Email**:
    - For **commercial production** (with custom SMTP such as Resend): keep **Confirm email ENABLED**.
    - For **hackathon testing / staging** (avoiding Supabase Free Tier's 2–4 emails/hour default SMTP cap): toggle **Confirm email OFF** or attach a custom SMTP provider.
@@ -126,7 +127,35 @@ It installs Node 22, pnpm `10.33.0`, locked-down `systemd` service bound to `127
 
 ---
 
-## Part D: Post-Deploy Security Hardening Checklist
+## Part D: Automated Git-Push CI/CD Pipeline (Supabase + Cloudflare + Render)
+
+`.github/workflows/deploy.yml` runs automatically on every `git push origin main` (and via manual **Actions → Deploy Production → Run workflow**):
+
+1. **Verify Gate (`verify`):** Runs secret leak scan, `pnpm typecheck`, and all automated Vitest tests (zero live SMS in CI), and detects which targets changed (`supabase/migrations/**`, `apps/web|api|packages/shared/**`, `services/applink-relay/**`).
+2. **Supabase (`deploy-supabase`):** Runs `supabase db push` when `supabase/migrations/**` changes.
+3. **Cloudflare (`deploy-cloudflare`):** Waits for `verify` + `deploy-supabase`, builds the SPA with zero `.map` files, runs `wrangler deploy`, and probes live `/api/health` (`200`) + `/api/profile` (`401`).
+4. **Render Relay (`deploy-render`):** Triggers Render's HTTPS Deploy Hook (`https://api.render.com/deploy/...`) when `services/applink-relay/**` changes.
+
+### One-Time Setup: GitHub Repository Secrets
+Add these under **GitHub Repo → Settings → Secrets and variables → Actions** *(each target skips gracefully until its secrets are set)*:
+
+| Target | Required GitHub Secrets |
+| :--- | :--- |
+| **Supabase** | `SUPABASE_ACCESS_TOKEN`, `SUPABASE_PROJECT_REF`, `SUPABASE_DB_PASSWORD` |
+| **Cloudflare** | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` |
+| **Render** | `RENDER_DEPLOY_HOOK_URL` *(from Render → `rentready-applink-relay` → Settings → Deploy Hook; set Render Auto-Deploy to Off so deploys stay test-gated)* |
+
+### One-Time Supabase Migration Baseline (For Existing Cloud DB)
+If Migrations `001`–`007` were originally executed manually in Supabase SQL Editor, record them in Supabase's migration history once before your first automated `supabase db push`:
+```powershell
+npx supabase login
+npx supabase link --project-ref <YOUR_PROJECT_REF>
+npx supabase migration repair --status applied 20261122000001 20261122000002 20261122000003 20261124000004 20261125000005 20261129000006 20261201000007
+```
+
+---
+
+## Part E: Post-Deploy Security Hardening Checklist
 - Configure Cloudflare Dashboard **Security → WAF → Rate limiting rules** on `/api/voice/*`, `/api/auth/otp/*`, and `/api/notifications/send` for global multi-POP enforcement beyond per-isolate Worker limits.
 - Keep **Always Use HTTPS** and **Automatic HTTPS Rewrites** enabled in Cloudflare SSL/TLS settings.
 - Confirm `apps/web/public/_headers` security headers (`CSP`, `HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Permissions-Policy: microphone=(self)`) are present on the deployed origin.
