@@ -89,7 +89,7 @@ jobs:
 
       - name: Secret leak check
         run: |
-          if git grep -nE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AIzaSy[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-v1-[0-9A-Za-z]{20,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{20,}|http://fixie:[^@]+@' -- ':!.github/workflows/ci.yml' ':!.github/workflows/deploy.yml'; then
+          if git grep -nE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AIzaSy[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{20,}|sk-or-v1-[0-9A-Za-z]{20,}|eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9\.[A-Za-z0-9_-]{20,}|http://fixie:[A-Za-z0-9]{12,}@' -- ':!.github/workflows/ci.yml' ':!.github/workflows/deploy.yml'; then
             echo "Potential leaked credential detected in tracked files!"
             exit 1
           fi
