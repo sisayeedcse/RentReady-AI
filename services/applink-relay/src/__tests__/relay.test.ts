@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { APPLINK_OTP_REQUEST_URL, APPLINK_OTP_VERIFY_URL, APPLINK_SMS_SEND_URL } from "../applink.js";
+import {
+  APPLINK_OTP_REQUEST_URL,
+  APPLINK_OTP_VERIFY_URL,
+  APPLINK_SMS_SEND_URL,
+  APPLINK_SUBSCRIPTION_QUERY_BASE_URL,
+  APPLINK_SUBSCRIPTION_SEND_URL
+} from "../applink.js";
 import { createRelayApp } from "../app.js";
 import { signRelayPayload } from "../hmac.js";
 import { createProxiedFetch } from "../proxy.js";
@@ -319,6 +325,119 @@ describe("AppLink Fixed-IP Relay", () => {
     expect(mockFetch).toHaveBeenNthCalledWith(
       2,
       APPLINK_OTP_VERIFY_URL,
+      expect.objectContaining({ method: "POST" })
+    );
+  });
+
+  it("normalizes tel:+880 to tel:880 on the wire, inspects destinationResponses, and supports Subscription + Base Size", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: "S1000",
+            statusDetail: "Success.",
+            requestId: "REQ_NORM_1",
+            destinationResponses: [
+              { address: "tel:8801924112064", statusCode: "E1951", statusDetail: "User Already UnRegistered" }
+            ]
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: "S1000",
+            statusDetail: "Success.",
+            subscriptionStatus: "REGISTERED"
+          }),
+          { status: 200 }
+        )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            statusCode: "S1000",
+            statusDetail: "Success.",
+            baseSize: "2"
+          }),
+          { status: 200 }
+        )
+      );
+
+    const app = createRelayApp({
+      sharedSecret: TEST_SECRET,
+      applicationId: TEST_APP_ID,
+      password: TEST_PASSWORD,
+      fetchImpl: mockFetch as unknown as typeof fetch,
+      nowMs: () => FIXED_NOW_MS
+    });
+
+    // 1. SMS with tel:+880 must be normalized to tel:880 and per-recipient E1951 must fail (502)
+    const smsBody = JSON.stringify({
+      message: "Rent receipt test",
+      destinationAddresses: ["tel:+8801924112064"]
+    });
+    const smsSig = signRelayPayload(TEST_SECRET, FIXED_TS, smsBody, "sub-nonce-1");
+    const smsRes = await app.request("/relay/applink/sms/send", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "sub-nonce-1",
+        "x-relay-signature": smsSig
+      },
+      body: smsBody
+    });
+    expect(smsRes.status).toBe(502);
+    expect(await smsRes.json()).toMatchObject({ ok: false, statusCode: "E1951" });
+    const sentPayload = JSON.parse((mockFetch.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(sentPayload.destinationAddresses).toEqual(["tel:8801924112064"]);
+    expect(sentPayload.deliveryStatusRequest).toBe("0");
+
+    // 2. Subscription register
+    const subBody = JSON.stringify({ subscriberId: "tel:+8801924112064", action: "1" });
+    const subSig = signRelayPayload(TEST_SECRET, FIXED_TS, subBody, "sub-nonce-2");
+    const subRes = await app.request("/relay/applink/subscription/send", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "sub-nonce-2",
+        "x-relay-signature": subSig
+      },
+      body: subBody
+    });
+    expect(subRes.status).toBe(200);
+    expect(await subRes.json()).toMatchObject({
+      ok: true,
+      statusCode: "S1000",
+      subscriptionStatus: "REGISTERED"
+    });
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      2,
+      APPLINK_SUBSCRIPTION_SEND_URL,
+      expect.objectContaining({ method: "POST" })
+    );
+    const subSent = JSON.parse((mockFetch.mock.calls[1]?.[1] as RequestInit).body as string);
+    expect(subSent.subscriberId).toBe("tel:8801924112064");
+
+    // 3. Base size query
+    const baseBody = JSON.stringify({});
+    const baseSig = signRelayPayload(TEST_SECRET, FIXED_TS, baseBody, "sub-nonce-3");
+    const baseRes = await app.request("/relay/applink/subscription/query-base", {
+      method: "POST",
+      headers: {
+        "x-relay-timestamp": FIXED_TS,
+        "x-relay-nonce": "sub-nonce-3",
+        "x-relay-signature": baseSig
+      },
+      body: baseBody
+    });
+    expect(baseRes.status).toBe(200);
+    expect(await baseRes.json()).toMatchObject({ ok: true, statusCode: "S1000", baseSize: 2 });
+    expect(mockFetch).toHaveBeenNthCalledWith(
+      3,
+      APPLINK_SUBSCRIPTION_QUERY_BASE_URL,
       expect.objectContaining({ method: "POST" })
     );
   });

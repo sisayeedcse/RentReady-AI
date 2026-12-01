@@ -92,7 +92,7 @@ export async function dispatchApplinkSmsViaRelay(params: {
   const rawBody = JSON.stringify({
     message,
     destinationAddresses: [toApplinkAddress(phoneE164)],
-    deliveryStatusRequest: "1"
+    deliveryStatusRequest: "0"
   });
 
   const timestampSec = String(Math.floor(Date.now() / 1000));

@@ -1,7 +1,13 @@
 import { Hono, type Context } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { requestApplinkOtp, sendApplinkSms, verifyApplinkOtp } from "./applink.js";
+import {
+  queryApplinkBaseSize,
+  requestApplinkOtp,
+  sendApplinkSms,
+  sendApplinkSubscription,
+  verifyApplinkOtp
+} from "./applink.js";
 import { MAX_TIMESTAMP_SKEW_SECONDS, verifyRelaySignature } from "./hmac.js";
 
 const MAX_RELAY_BODY_BYTES = 16 * 1024; // 16 KB
@@ -11,22 +17,29 @@ const RATE_WINDOW_MS = 60_000;
 const RelaySmsBodySchema = z.object({
   message: z.string().trim().min(1).max(480),
   destinationAddresses: z
-    .array(z.string().regex(/^tel:\+8801[3-9]\d{8}$/, "Must be tel:+8801XXXXXXXXX"))
+    .array(z.string().regex(/^tel:\+?8801[3-9]\d{8}$/, "Must be tel:8801XXXXXXXXX or tel:+8801XXXXXXXXX"))
     .min(1)
     .max(10),
-  deliveryStatusRequest: z.enum(["0", "1"]).optional().default("1")
+  deliveryStatusRequest: z.enum(["0", "1"]).optional().default("0")
 });
 
 const RelayOtpRequestBodySchema = z.object({
   subscriberId: z
     .string()
-    .regex(/^tel:\+8801[49]\d{8}$/, "AppLink OTP requires a Banglalink number (tel:+88019... or tel:+88014...)"),
+    .regex(/^tel:\+?8801[49]\d{8}$/, "AppLink OTP requires a Banglalink number (tel:88019... or tel:88014...)"),
   applicationHash: z.string().trim().max(64).optional()
 });
 
 const RelayOtpVerifyBodySchema = z.object({
   referenceNo: z.string().trim().min(3).max(120),
   otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits")
+});
+
+const RelaySubscriptionBodySchema = z.object({
+  subscriberId: z
+    .string()
+    .regex(/^tel:\+?8801[49]\d{8}$/, "AppLink Subscription requires a Banglalink number (tel:88019... or tel:88014...)"),
+  action: z.enum(["0", "1"])
 });
 
 export interface RelayConfig {
@@ -226,6 +239,56 @@ export function createRelayApp(config: RelayConfig): Hono {
     logRelayEvent(result.ok ? "info" : "warn", "applink_otp_verified", {
       ok: result.ok,
       status_code: result.statusCode,
+      error_category: result.errorCategory
+    });
+
+    return c.json(result, result.ok ? 200 : 502);
+  });
+
+  app.post("/relay/applink/subscription/send", async (c) => {
+    const auth = await verifyAuthenticatedRelayJson(c);
+    if (!auth.ok) return auth.response;
+
+    const validated = RelaySubscriptionBodySchema.safeParse(auth.json);
+    if (!validated.success) {
+      return c.json(
+        { ok: false, error: "Validation failed", details: z.flattenError(validated.error) },
+        400
+      );
+    }
+
+    const result = await sendApplinkSubscription({
+      applicationId: config.applicationId,
+      password: config.password,
+      payload: validated.data,
+      fetchImpl: config.fetchImpl
+    });
+
+    logRelayEvent(result.ok ? "info" : "warn", "applink_subscription_updated", {
+      ok: result.ok,
+      action: validated.data.action,
+      status_code: result.statusCode,
+      subscription_status: result.subscriptionStatus,
+      error_category: result.errorCategory
+    });
+
+    return c.json(result, result.ok ? 200 : 502);
+  });
+
+  app.post("/relay/applink/subscription/query-base", async (c) => {
+    const auth = await verifyAuthenticatedRelayJson(c);
+    if (!auth.ok) return auth.response;
+
+    const result = await queryApplinkBaseSize({
+      applicationId: config.applicationId,
+      password: config.password,
+      fetchImpl: config.fetchImpl
+    });
+
+    logRelayEvent(result.ok ? "info" : "warn", "applink_base_size_queried", {
+      ok: result.ok,
+      status_code: result.statusCode,
+      base_size: result.baseSize,
       error_category: result.errorCategory
     });
 
