@@ -8,6 +8,8 @@ import {
   requestIdMiddleware,
   type SecurityVariables
 } from "./lib/security.js";
+import { createAdminRoutes } from "./routes/admin.js";
+import { createPublicAndCallbackRoutes } from "./routes/applinkCallbacks.js";
 import { createDomainRoutes } from "./routes/domain.js";
 import { createVoiceRoutes } from "./routes/voice.js";
 
@@ -18,6 +20,8 @@ export interface EnvBindings {
   GEMINI_MODEL?: string;
   APPLINK_RELAY_URL?: string;
   RELAY_SHARED_SECRET?: string;
+  APPLINK_APPLICATION_ID?: string;
+  APPLINK_CALLBACK_PASSWORD?: string;
   APPLINK_OTP_ENABLED?: string;
   BD_SMS_GATEWAY_URL?: string;
   BD_SMS_API_KEY?: string;
@@ -83,6 +87,8 @@ export function createApiApp(
     });
   });
 
+  app.route("/api", createPublicAndCallbackRoutes());
+  app.route("/api/admin", createAdminRoutes());
   app.route("/api", createDomainRoutes({ smsRateLimitMax: options.smsRateLimitMax }));
   app.route("/api/voice", createVoiceRoutes({ voiceRateLimitMax: options.voiceRateLimitMax }));
 

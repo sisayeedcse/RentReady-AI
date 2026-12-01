@@ -1,5 +1,6 @@
 import { formatBdt } from "@rentready/shared/money";
-import { Download, MessageCircle, Printer, Send } from "lucide-react";
+import { Check, Copy, Download, MessageCircle, Printer, QrCode, Send } from "lucide-react";
+import { useState } from "react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Modal } from "../../components/ui/Modal";
@@ -8,6 +9,8 @@ import { type Locale, t } from "../../lib/i18n";
 import {
   buildPrintableReceiptHtml,
   buildReceiptNumber,
+  buildReceiptQrSvg,
+  buildReceiptVerifyUrl,
   buildWhatsAppShareUrl,
   downloadTextFile,
   openPrintWindow,
@@ -27,9 +30,13 @@ export function ReceiptModal({
   onSendSms?: (receipt: PrintableReceiptData) => void;
   onToast?: (msg: string) => void;
 }) {
+  const [copiedLink, setCopiedLink] = useState(false);
+
   if (!receipt) return null;
 
   const receiptNo = buildReceiptNumber(receipt.id, receipt.paid_at);
+  const verifyUrl = buildReceiptVerifyUrl(receiptNo);
+  const qrDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildReceiptQrSvg(verifyUrl))}`;
   const amountText = formatBdt(receipt.amount_paisa, locale);
   const methodText = formatPaymentMethodLabel(receipt.payment_method, locale);
   const monthsLabel =
@@ -155,6 +162,47 @@ export function ReceiptModal({
             </div>
           )}
         </dl>
+
+        {/* Tamper-Proof QR Receipt Verification Strip */}
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3">
+          <div className="min-w-0 flex-1">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+              <QrCode className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+              {locale === "bn" ? "QR যাচাইকরণ লিংক" : "QR Verification Link"}
+            </p>
+            <p className="mt-0.5 truncate font-mono text-[11px] text-emerald-800">{verifyUrl}</p>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(verifyUrl).then(() => {
+                  setCopiedLink(true);
+                  window.setTimeout(() => setCopiedLink(false), 2000);
+                });
+              }}
+              className="mt-1.5 inline-flex cursor-pointer items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-1 text-[11px] font-semibold text-[#046c4e] hover:bg-emerald-50"
+            >
+              {copiedLink ? (
+                <Check className="h-3 w-3" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3 w-3" aria-hidden="true" />
+              )}
+              {copiedLink
+                ? locale === "bn"
+                  ? "লিংক কপি হয়েছে"
+                  : "Link Copied"
+                : locale === "bn"
+                  ? "যাচাই লিংক কপি করুন"
+                  : "Copy Verify Link"}
+            </button>
+          </div>
+          <img
+            src={qrDataUri}
+            alt={`QR ${receiptNo}`}
+            width={68}
+            height={68}
+            className="shrink-0 rounded-lg border border-emerald-200 bg-white p-1"
+          />
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
           <div className="flex flex-wrap items-center gap-2">

@@ -1,4 +1,5 @@
 import { bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
+import { renderSVG } from "uqr";
 import { formatBillingMonth, formatDhakaDateTime, formatPaymentMethodLabel } from "../../lib/format";
 import type { Locale } from "../../lib/i18n";
 
@@ -178,6 +179,19 @@ export function buildReceiptNumber(paymentId: string, paidAtIso: string): string
   return `RR-${ym}-${shortId}`;
 }
 
+export function buildReceiptVerifyUrl(receiptNo: string, origin?: string): string {
+  const base =
+    origin ||
+    (typeof window !== "undefined" && window.location?.origin
+      ? window.location.origin
+      : "https://rentready-ai.thenerds.workers.dev");
+  return `${base.replace(/\/+$/, "")}/verify/${encodeURIComponent(receiptNo)}`;
+}
+
+export function buildReceiptQrSvg(verifyUrl: string): string {
+  return renderSVG(verifyUrl, { ecc: "M", border: 2 });
+}
+
 export function buildWhatsAppShareUrl(phoneE164: string, message: string): string {
   const digits = phoneE164.replace(/\D/g, "");
   const normalized = digits.startsWith("880") ? digits : digits.startsWith("01") ? `88${digits}` : digits;
@@ -315,6 +329,8 @@ export function buildPrintableReceiptHtml(receipt: PrintableReceiptData, locale:
         : "VERIFIED RECEIPT";
 
   const badgeColor = receipt.is_reversal || receipt.is_reversed ? "#be123c" : "#046c4e";
+  const verifyUrl = buildReceiptVerifyUrl(receiptNo);
+  const qrDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(buildReceiptQrSvg(verifyUrl))}`;
 
   return `<!doctype html>
 <html lang="${locale}">
@@ -371,9 +387,12 @@ export function buildPrintableReceiptHtml(receipt: PrintableReceiptData, locale:
         ${receipt.notes ? `<tr><td class="k">${locale === "bn" ? "নোট" : "Notes"}</td><td class="v" style="font-weight:500;">${escapeHtml(receipt.notes)}</td></tr>` : ""}
       </table>
     </div>
-    <div class="footer">
-      <span>${locale === "bn" ? "অপরিবর্তনীয় ডিজিটাল লেজার রেকর্ড" : "Immutable Digital Ledger Record"}</span>
-      <span class="mono">ID: ${escapeHtml(receipt.id.slice(0, 12))}</span>
+    <div class="footer" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 26px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:11px;color:#475569;">
+      <div>
+        <div style="font-weight:700;color:#0f172a;">${locale === "bn" ? "অপরিবর্তনীয় ডিজিটাল লেজার রেকর্ড" : "Immutable Digital Ledger Record"}</div>
+        <div class="mono" style="margin-top:3px;">${locale === "bn" ? "যাচাই করুন:" : "Verify:"} ${escapeHtml(verifyUrl)}</div>
+      </div>
+      <img src="${qrDataUri}" alt="QR ${escapeHtml(receiptNo)}" width="72" height="72" style="border:1px solid #cbd5e1;border-radius:8px;background:#fff;padding:3px;" />
     </div>
   </div>
 </body>

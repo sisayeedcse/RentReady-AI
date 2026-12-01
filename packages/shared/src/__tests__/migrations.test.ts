@@ -11,6 +11,10 @@ const hardeningSql = readFileSync(resolve(MIGRATIONS_DIR, "20261124000004_securi
 const dedupFkSql = readFileSync(resolve(MIGRATIONS_DIR, "20261125000005_drop_duplicate_single_fks.sql"), "utf8");
 const releaseBSql = readFileSync(resolve(MIGRATIONS_DIR, "20261129000006_release_b_media_and_otp.sql"), "utf8");
 const applinkSubSql = readFileSync(resolve(MIGRATIONS_DIR, "20261201000007_applink_subscriber_id.sql"), "utf8");
+const platformOpsSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261201000008_platform_ops_and_applink_callbacks.sql"),
+  "utf8"
+);
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -76,5 +80,15 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(applinkSubSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
     expect(applinkSubSql).toContain("applink_subscriber_id");
     expect(applinkSubSql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
+  it("enforces zero-float, 100% RLS, fixed search_path, and strict admin gates in Migration 008", () => {
+    expect(platformOpsSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(platformOpsSql).toContain("ALTER TABLE public.platform_admins ENABLE ROW LEVEL SECURITY;");
+    expect(platformOpsSql).toContain("SET search_path = public");
+    expect(platformOpsSql).toContain("verify_receipt_public");
+    expect(platformOpsSql).toContain("generate_monthly_obligations_scheduled");
+    expect(platformOpsSql).toContain("get_platform_admin_overview");
+    expect(platformOpsSql).toContain("update_landlord_plan_admin");
   });
 });

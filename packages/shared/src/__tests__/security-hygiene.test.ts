@@ -62,8 +62,12 @@ describe("Repository Security, Accessibility & Production Hygiene Gates", () => 
 
     const domainSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/domain.ts"), "utf8");
     const voiceSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/voice.ts"), "utf8");
+    const adminSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/admin.ts"), "utf8");
+    const cbSrc = readFileSync(resolve(ROOT, "apps/api/src/routes/applinkCallbacks.ts"), "utf8");
     expect(domainSrc).not.toContain("SERVICE_ROLE");
     expect(voiceSrc).not.toContain("SERVICE_ROLE");
+    expect(adminSrc).not.toContain("SERVICE_ROLE");
+    expect(cbSrc).not.toContain("SERVICE_ROLE");
   });
 
   it("ships a valid installable PWA manifest with brand theme color and zero demo copy", () => {

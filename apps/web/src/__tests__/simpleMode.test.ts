@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildReceiptQrSvg, buildReceiptVerifyUrl } from "../features/finance/receiptExport";
 import { buildMonthlyAudioSummary, buildQuickPayConfirmationSpeech } from "../lib/speech";
 
 describe("Simple Landlord Mode — Bangla/English Audio Helpers", () => {
@@ -50,5 +51,14 @@ describe("Simple Landlord Mode — Bangla/English Audio Helpers", () => {
     });
     expect(en).toContain("Unit 4C");
     expect(en).toContain("Shahin Alam");
+  });
+
+  it("generates scannable SVG QR codes and clean receipt verification URLs", () => {
+    const url = buildReceiptVerifyUrl("RR-202612-ABCDEF", "https://rentready-ai.thenerds.workers.dev");
+    expect(url).toBe("https://rentready-ai.thenerds.workers.dev/verify/RR-202612-ABCDEF");
+    const svg = buildReceiptQrSvg(url);
+    expect(svg).toContain("<svg");
+    expect(svg).toContain("</svg>");
+    expect(svg).not.toContain("<script");
   });
 });

@@ -207,3 +207,15 @@ export const VerifyOtpSchema = z.object({
   otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits"),
   tenant_id: UuidSchema.optional()
 });
+
+export const ReceiptCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^RR-\d{6}-[A-F0-9]{6}$/, "Receipt code must match RR-YYYYMM-XXXXXX");
+
+export const PlanTierSchema = z.enum(["free", "pro", "multi_building"]);
+
+export const UpdateLandlordPlanSchema = z.object({
+  plan_tier: PlanTierSchema
+});

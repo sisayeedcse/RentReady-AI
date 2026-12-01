@@ -71,6 +71,16 @@ const ProfileSettingsModal = lazy(() =>
     default: m.ProfileSettingsModal
   }))
 );
+const VerifyReceiptView = lazy(() =>
+  import("./features/finance/VerifyReceiptView").then((m) => ({
+    default: m.VerifyReceiptView
+  }))
+);
+const AdminPanelView = lazy(() =>
+  import("./features/admin/AdminPanelView").then((m) => ({
+    default: m.AdminPanelView
+  }))
+);
 
 export type TabId =
   | "dashboard"
@@ -79,7 +89,8 @@ export type TabId =
   | "tenants"
   | "finance"
   | "maintenance"
-  | "logs";
+  | "logs"
+  | "admin";
 
 export interface NavigateOptions {
   financeSubTab?: FinanceSubTab;
@@ -91,6 +102,11 @@ function getInitialLegalDoc(): LegalDocType | null {
   if (path === "/terms") return "terms";
   if (path === "/cookies") return "cookies";
   return null;
+}
+
+function getInitialVerifyReceiptCode(): string | null {
+  const match = window.location.pathname.match(/^\/verify\/(RR-\d{6}-[A-Za-z0-9]{6})\/?$/i);
+  return match?.[1] ? match[1].toUpperCase() : null;
 }
 
 function getInitials(name: string, email?: string): string {
@@ -136,6 +152,8 @@ export function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(getInitialLegalDoc);
+  const [verifyCode, setVerifyCode] = useState<string | null>(getInitialVerifyReceiptCode);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
@@ -219,6 +237,7 @@ export function App() {
     if (!token) {
       setProfileName(null);
       setProfilePhone("");
+      setIsPlatformAdmin(false);
       return;
     }
     let cancelled = false;
@@ -236,6 +255,13 @@ export function App() {
       })
       .catch(() => {
         // Fallback silently to session.user.user_metadata.full_name
+      });
+    apiFetch<{ is_admin: boolean }>("/api/admin/me", token)
+      .then((res) => {
+        if (!cancelled) setIsPlatformAdmin(Boolean(res.is_admin));
+      })
+      .catch(() => {
+        if (!cancelled) setIsPlatformAdmin(false);
       });
     return () => {
       cancelled = true;
@@ -339,6 +365,22 @@ export function App() {
       }).catch(() => {});
     }
   };
+
+  if (verifyCode) {
+    return (
+      <Suspense fallback={<ViewSkeleton />}>
+        <VerifyReceiptView
+          code={verifyCode}
+          locale={locale}
+          onToggleLocale={toggleLocale}
+          onBackHome={() => {
+            setVerifyCode(null);
+            window.history.replaceState({}, "", "/");
+          }}
+        />
+      </Suspense>
+    );
+  }
 
   if (checkingAuth) {
     return (
@@ -631,6 +673,19 @@ export function App() {
 
           {/* Right Utilities */}
           <div className="flex shrink-0 items-center gap-2">
+            {isPlatformAdmin && (
+              <Button
+                variant={tab === "admin" && !simpleMode ? "primary" : "secondary"}
+                size="sm"
+                onClick={() => {
+                  toggleSimpleMode(false);
+                  selectTab("admin");
+                }}
+              >
+                <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                <span className="hidden sm:inline">Admin Ops</span>
+              </Button>
+            )}
             <Button
               variant={simpleMode ? "primary" : "subtle"}
               size="sm"
@@ -787,6 +842,9 @@ export function App() {
                     />
                   )}
                   {tab === "logs" && <LogsView accessToken={token} locale={locale} />}
+                  {tab === "admin" && isPlatformAdmin && (
+                    <AdminPanelView accessToken={token} locale={locale} onToast={showToast} />
+                  )}
                 </>
               )}
             </Suspense>
