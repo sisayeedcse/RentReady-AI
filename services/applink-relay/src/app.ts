@@ -14,11 +14,11 @@ const MAX_RELAY_BODY_BYTES = 16 * 1024; // 16 KB
 const REPLAY_TTL_MS = MAX_TIMESTAMP_SKEW_SECONDS * 2 * 1000;
 const RATE_WINDOW_MS = 60_000;
 
-// Accepts plain BD MSISDNs (tel:8801... / tel:+8801...) OR AppLink masked opaque subscriberIds (e.g. tel:B%3D...)
+// Accepts plain BD MSISDNs (tel:8801...) OR AppLink opaque/masked subscriberIds (e.g. tel:B%3D...)
 const ApplinkAddressSchema = z
   .string()
   .regex(
-    /^tel:(?:\+?8801[3-9]\d{8}|[A-Za-z0-9%+=_/-]{12,180})$/,
+    /^tel:(?:\+?8801[3-9]\d{8}|[^\s]{6,200})$/,
     "Must be tel:8801XXXXXXXXX or an AppLink masked subscriberId (tel:...)"
   );
 
@@ -99,6 +99,7 @@ export function createRelayApp(config: RelayConfig): Hono {
     return c.json({
       status: "ok",
       service: "rentready-applink-relay",
+      version: "0.3.1",
       timestamp: new Date().toISOString()
     });
   });
