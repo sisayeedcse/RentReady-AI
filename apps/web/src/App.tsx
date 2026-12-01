@@ -13,8 +13,10 @@ import {
   Mic,
   Settings,
   ShieldCheck,
+  Sparkles,
   Users,
   Wallet,
+  WifiOff,
   Wrench,
   X
 } from "lucide-react";
@@ -36,6 +38,9 @@ import { supabase } from "./lib/supabase";
 
 const DashboardView = lazy(() =>
   import("./features/dashboard/DashboardView").then((m) => ({ default: m.DashboardView }))
+);
+const SimpleModeView = lazy(() =>
+  import("./features/dashboard/SimpleModeView").then((m) => ({ default: m.SimpleModeView }))
 );
 const FinanceView = lazy(() =>
   import("./features/finance/FinanceView").then((m) => ({ default: m.FinanceView }))
@@ -100,8 +105,28 @@ function getInitials(name: string, email?: string): string {
   return (email?.[0] ?? "R").toUpperCase();
 }
 
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+const SIMPLE_MODE_KEY = "rentready_simple_mode";
+
+function readInitialSimpleMode(): boolean {
+  try {
+    return window.localStorage.getItem(SIMPLE_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [locale, setLocale] = useState<Locale>("bn");
+  const [simpleMode, setSimpleMode] = useState<boolean>(readInitialSimpleMode);
+  const [isOffline, setIsOffline] = useState<boolean>(
+    typeof navigator !== "undefined" ? !navigator.onLine : false
+  );
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(Boolean(supabase));
   const [tab, setTab] = useState<TabId>("dashboard");
@@ -132,6 +157,47 @@ export function App() {
         ? "RentReady — ডিজিটাল বাড়িভাড়া খাতা ও হিসাবরক্ষক"
         : "RentReady — Smart Rental Property Ledger";
   }, [locale]);
+
+  useEffect(() => {
+    const onOnline = () => setIsOffline(false);
+    const onOffline = () => setIsOffline(true);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+    };
+  }, []);
+
+  const toggleSimpleMode = useCallback((next?: boolean) => {
+    setSimpleMode((prev) => {
+      const target = typeof next === "boolean" ? next : !prev;
+      try {
+        window.localStorage.setItem(SIMPLE_MODE_KEY, target ? "1" : "0");
+      } catch {
+        // Ignore storage restrictions
+      }
+      return target;
+    });
+  }, []);
+
+  const triggerPwaInstall = useCallback(async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      await installPrompt.userChoice;
+    } catch {
+      // Ignore user dismissal
+    } finally {
+      setInstallPrompt(null);
+    }
+  }, [installPrompt]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -565,7 +631,33 @@ export function App() {
 
           {/* Right Utilities */}
           <div className="flex shrink-0 items-center gap-2">
-            {tab !== "voice" && (
+            <Button
+              variant={simpleMode ? "primary" : "subtle"}
+              size="sm"
+              onClick={() => toggleSimpleMode()}
+              aria-pressed={simpleMode}
+              title={
+                simpleMode
+                  ? locale === "bn"
+                    ? "পূর্ণ মোডে ফিরে যান"
+                    : "Switch to Full Mode"
+                  : locale === "bn"
+                    ? "সহজ বাড়িওয়ালা মোড চালু করুন"
+                    : "Switch to Simple Landlord Mode"
+              }
+            >
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>
+                {simpleMode
+                  ? locale === "bn"
+                    ? "পূর্ণ মোড"
+                    : "Full Mode"
+                  : locale === "bn"
+                    ? "সহজ মোড"
+                    : "Simple"}
+              </span>
+            </Button>
+            {!simpleMode && tab !== "voice" && (
               <Button
                 variant="subtle"
                 size="sm"
@@ -607,65 +699,96 @@ export function App() {
           </div>
         </header>
 
+        {/* Offline Network Banner */}
+        {isOffline && (
+          <div
+            role="status"
+            className="flex items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900"
+          >
+            <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>
+              {locale === "bn"
+                ? "ইন্টারনেট সংযোগ বিচ্ছিন্ন। নতুন তথ্য সেভ করতে ইন্টারনেট চালু করুন।"
+                : "You are currently offline. Reconnect to save new payments or send SMS."}
+            </span>
+          </div>
+        )}
+
         {/* Main Stable Content Landmark */}
         <main
           id="main-content"
           tabIndex={-1}
           className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 focus:outline-none sm:px-6 sm:py-6"
         >
-          <div key={tab} className="animate-fade-up">
+          <div key={simpleMode ? "simple" : tab} className="animate-fade-up">
             <Suspense fallback={<ViewSkeleton />}>
-              {tab === "dashboard" && (
-                <DashboardView
+              {simpleMode ? (
+                <SimpleModeView
                   accessToken={token}
                   locale={locale}
                   userName={cleanUserName || undefined}
+                  canInstallPwa={Boolean(installPrompt)}
+                  onInstallPwa={() => void triggerPwaInstall()}
+                  onExitSimpleMode={() => toggleSimpleMode(false)}
                   onOpenSms={setSmsDraft}
                   onNavigate={selectTab}
                   onToast={showToast}
                 />
+              ) : (
+                <>
+                  {tab === "dashboard" && (
+                    <DashboardView
+                      accessToken={token}
+                      locale={locale}
+                      userName={cleanUserName || undefined}
+                      onOpenSms={setSmsDraft}
+                      onNavigate={selectTab}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "voice" && (
+                    <VoiceCopilotView
+                      accessToken={token}
+                      locale={locale}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "properties" && (
+                    <PropertiesView
+                      accessToken={token}
+                      locale={locale}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "tenants" && (
+                    <TenantsView
+                      accessToken={token}
+                      locale={locale}
+                      onOpenSms={setSmsDraft}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "finance" && (
+                    <FinanceView
+                      key={financeNavKey}
+                      accessToken={token}
+                      locale={locale}
+                      ownerName={cleanUserName || undefined}
+                      initialSubTab={financeInitialTab}
+                      onOpenSms={setSmsDraft}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "maintenance" && (
+                    <MaintenanceView
+                      accessToken={token}
+                      locale={locale}
+                      onToast={showToast}
+                    />
+                  )}
+                  {tab === "logs" && <LogsView accessToken={token} locale={locale} />}
+                </>
               )}
-              {tab === "voice" && (
-                <VoiceCopilotView
-                  accessToken={token}
-                  locale={locale}
-                  onToast={showToast}
-                />
-              )}
-              {tab === "properties" && (
-                <PropertiesView
-                  accessToken={token}
-                  locale={locale}
-                  onToast={showToast}
-                />
-              )}
-              {tab === "tenants" && (
-                <TenantsView
-                  accessToken={token}
-                  locale={locale}
-                  onOpenSms={setSmsDraft}
-                  onToast={showToast}
-                />
-              )}
-              {tab === "finance" && (
-                <FinanceView
-                  key={financeNavKey}
-                  accessToken={token}
-                  locale={locale}
-                  ownerName={cleanUserName || undefined}
-                  initialSubTab={financeInitialTab}
-                  onOpenSms={setSmsDraft}
-                  onToast={showToast}
-                />
-              )}
-              {tab === "maintenance" && (
-                <MaintenanceView
-                  accessToken={token}
-                  locale={locale}
-                  onToast={showToast}
-                />
-              )}
-              {tab === "logs" && <LogsView accessToken={token} locale={locale} />}
             </Suspense>
           </div>
         </main>

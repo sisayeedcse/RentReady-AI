@@ -65,4 +65,19 @@ describe("Repository Security, Accessibility & Production Hygiene Gates", () => 
     expect(domainSrc).not.toContain("SERVICE_ROLE");
     expect(voiceSrc).not.toContain("SERVICE_ROLE");
   });
+
+  it("ships a valid installable PWA manifest with brand theme color and zero demo copy", () => {
+    const raw = readFileSync(resolve(ROOT, "apps/web/public/manifest.webmanifest"), "utf8");
+    const manifest = JSON.parse(raw) as {
+      short_name: string;
+      display: string;
+      theme_color: string;
+      icons: Array<{ src: string }>;
+    };
+    expect(manifest.short_name).toBe("RentReady");
+    expect(manifest.display).toBe("standalone");
+    expect(manifest.theme_color).toBe("#046c4e");
+    expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+    expect(raw).not.toMatch(/appquest|the nerds|demo/i);
+  });
 });
