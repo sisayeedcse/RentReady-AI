@@ -256,7 +256,9 @@ describe("AppLink Fixed-IP Relay", () => {
         new Response(
           JSON.stringify({
             statusCode: "S1000",
-            statusDetail: "Verified"
+            statusDetail: "Verified",
+            subscriptionStatus: "REGISTERED",
+            subscriberId: "tel:B%3DMaskedSubscriberToken12345"
           }),
           { status: 200 }
         )
@@ -322,6 +324,12 @@ describe("AppLink Fixed-IP Relay", () => {
     const verText = await verRes.text();
     expect(verText).not.toContain(TEST_PASSWORD);
     expect(verText).not.toContain("482910");
+    expect(JSON.parse(verText)).toMatchObject({
+      ok: true,
+      statusCode: "S1000",
+      subscriptionStatus: "REGISTERED",
+      subscriberId: "tel:B%3DMaskedSubscriberToken12345"
+    });
     expect(mockFetch).toHaveBeenNthCalledWith(
       2,
       APPLINK_OTP_VERIFY_URL,

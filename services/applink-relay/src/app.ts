@@ -14,12 +14,17 @@ const MAX_RELAY_BODY_BYTES = 16 * 1024; // 16 KB
 const REPLAY_TTL_MS = MAX_TIMESTAMP_SKEW_SECONDS * 2 * 1000;
 const RATE_WINDOW_MS = 60_000;
 
+// Accepts plain BD MSISDNs (tel:8801... / tel:+8801...) OR AppLink masked opaque subscriberIds (e.g. tel:B%3D...)
+const ApplinkAddressSchema = z
+  .string()
+  .regex(
+    /^tel:(?:\+?8801[3-9]\d{8}|[A-Za-z0-9%+=_/-]{12,180})$/,
+    "Must be tel:8801XXXXXXXXX or an AppLink masked subscriberId (tel:...)"
+  );
+
 const RelaySmsBodySchema = z.object({
   message: z.string().trim().min(1).max(480),
-  destinationAddresses: z
-    .array(z.string().regex(/^tel:\+?8801[3-9]\d{8}$/, "Must be tel:8801XXXXXXXXX or tel:+8801XXXXXXXXX"))
-    .min(1)
-    .max(10),
+  destinationAddresses: z.array(ApplinkAddressSchema).min(1).max(10),
   deliveryStatusRequest: z.enum(["0", "1"]).optional().default("0")
 });
 
@@ -38,7 +43,10 @@ const RelayOtpVerifyBodySchema = z.object({
 const RelaySubscriptionBodySchema = z.object({
   subscriberId: z
     .string()
-    .regex(/^tel:\+?8801[49]\d{8}$/, "AppLink Subscription requires a Banglalink number (tel:88019... or tel:88014...)"),
+    .regex(
+      /^tel:(?:\+?8801[49]\d{8}|[A-Za-z0-9%+=_/-]{12,180})$/,
+      "AppLink Subscription requires a Banglalink number or masked subscriberId"
+    ),
   action: z.enum(["0", "1"])
 });
 

@@ -60,6 +60,8 @@ export interface ApplinkOtpVerifyPayload {
 
 export interface ApplinkOtpParsedResult extends ApplinkParsedResult {
   referenceNo: string | null;
+  subscriberId?: string | null;
+  subscriptionStatus?: string | null;
 }
 
 export interface ApplinkParsedResult {
@@ -324,7 +326,10 @@ export async function verifyApplinkOtp(params: {
     }
 
     const base = parseApplinkResponse(response.status, json);
-    return { ...base, referenceNo: payload.referenceNo };
+    const subscriberId = typeof json.subscriberId === "string" ? json.subscriberId : null;
+    const subscriptionStatus =
+      typeof json.subscriptionStatus === "string" ? json.subscriptionStatus : null;
+    return { ...base, referenceNo: payload.referenceNo, subscriberId, subscriptionStatus };
   } catch (err) {
     const isAbort = err instanceof Error && err.name === "AbortError";
     return {
