@@ -1187,6 +1187,9 @@ export function App() {
             onSaved={(updated) => {
               setProfileName(updated.full_name);
               setProfilePhone(updated.phone_e164 ?? "");
+              if (updated.phone_verified_at !== undefined) {
+                setPhoneVerifiedAt(updated.phone_verified_at);
+              }
               showToast(
                 locale === "bn"
                   ? "মালিকের নাম ও প্রোফাইল আপডেট হয়েছে!"

@@ -143,7 +143,18 @@ export function createDomainRoutes(
     const updatePayload: Record<string, unknown> = {
       full_name: parsed.data.full_name
     };
+    let phoneChanged = false;
     if (phoneE164 !== undefined) {
+      const { data: existingProfile } = await c.var.supabase
+        .from("profiles")
+        .select("phone_e164")
+        .eq("id", c.var.userId)
+        .maybeSingle();
+      if ((existingProfile?.phone_e164 ?? null) !== phoneE164) {
+        phoneChanged = true;
+        updatePayload.phone_verified_at = null;
+        updatePayload.applink_subscriber_id = null;
+      }
       updatePayload.phone_e164 = phoneE164;
     }
     if (parsed.data.preferred_lang !== undefined) {
@@ -154,7 +165,7 @@ export function createDomainRoutes(
       .from("profiles")
       .update(updatePayload)
       .eq("id", c.var.userId)
-      .select("id, full_name, phone_e164, preferred_lang, updated_at")
+      .select("id, full_name, phone_e164, preferred_lang, phone_verified_at, updated_at")
       .single();
 
     if (error) {
@@ -171,7 +182,8 @@ export function createDomainRoutes(
       source: "ui",
       after_data: {
         full_name: data.full_name,
-        preferred_lang: data.preferred_lang
+        preferred_lang: data.preferred_lang,
+        phone_verification_reset: phoneChanged
       }
     });
 

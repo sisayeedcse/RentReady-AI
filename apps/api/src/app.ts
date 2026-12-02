@@ -92,9 +92,22 @@ export function createApiApp(
   app.route("/api", createDomainRoutes({ smsRateLimitMax: options.smsRateLimitMax }));
   app.route("/api/voice", createVoiceRoutes({ voiceRateLimitMax: options.voiceRateLimitMax }));
 
-  app.notFound((c) => {
+  app.notFound(async (c) => {
     if (c.req.path.startsWith("/api/")) {
       return c.json({ error: "Not Found" }, 404);
+    }
+    // Serve SPA shell for direct client routes (/verify/:code, /privacy, /terms, /cookies)
+    // even when QR scanners or previewers omit Sec-Fetch-Mode: navigate
+    if (c.req.method === "GET" && c.env?.ASSETS) {
+      try {
+        const indexUrl = new URL("/", c.req.url);
+        const res = await c.env.ASSETS.fetch(new Request(indexUrl.toString(), { method: "GET" }));
+        if (res.ok) {
+          return res;
+        }
+      } catch {
+        // Fall through to 404 if static asset binding fails
+      }
     }
     return c.text("Not Found", 404);
   });

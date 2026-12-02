@@ -29,4 +29,27 @@ describe("RentReady API health & security headers", () => {
     const body = (await res.json()) as { error: string };
     expect(body.error).toContain("Authorization");
   });
+
+  it("serves SPA index.html via ASSETS binding for direct /verify/:code routes even without Sec-Fetch-Mode", async () => {
+    const app = createApiApp();
+    const mockAssets = {
+      fetch: async (req: Request) => {
+        expect(new URL(req.url).pathname).toBe("/");
+        return new Response("<!doctype html><html><body>RentReady SPA</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" }
+        });
+      }
+    } as unknown as Fetcher;
+
+    const res = await app.request(
+      "https://rentready-ai.thenerds.workers.dev/verify/RR-202612-ABCDEF",
+      { method: "GET" },
+      { ASSETS: mockAssets }
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    expect(await res.text()).toContain("RentReady SPA");
+  });
 });

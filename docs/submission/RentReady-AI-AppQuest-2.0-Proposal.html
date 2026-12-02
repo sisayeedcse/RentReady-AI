@@ -276,9 +276,9 @@
         </div>
         <h1>RentReady AI</h1>
         <p>
-          Bangla-First, AI-Assisted Rental Property Operations SaaS with an Immutable Integer-Paisa
-          Ledger, Digital Receipts &amp; Reconciliation, Monthly &amp; Annual Tax Reports, Overdue
-          Reminder Queue &amp; Confirmed Banglalink AppLink SMS/OTP
+          Bangla-First, AI-Assisted Rental Property Operations PWA with Simple Landlord Mode, an
+          Immutable Integer-Paisa Ledger, Tamper-Proof QR Receipts, Platform Ops Admin &amp; Live
+          Banglalink AppLink SMS/OTP
         </p>
       </div>
 
@@ -292,13 +292,14 @@
       <p>
         <strong>RentReady AI</strong> empowers small residential landlords in Bangladesh (2–20
         units) to replace paper notebooks (<em>khata</em>) and messy bKash screenshots with a
-        mobile-first Bangla/English operations app. Landlords speak naturally in Bangla or Banglish
-        (with Web Speech TTS readout) to record full/partial rent, utility charges, security
-        deposits, expenses, and maintenance—backed by an immutable PostgreSQL ledger
-        (<code>BIGINT *_paisa</code>), downloadable <strong>Digital Receipts</strong>,
-        <strong>TrxID Reconciliation</strong>, per-building <strong>Monthly &amp; Annual Tax
-        Reports (PDF/CSV)</strong>, a safe <strong>Overdue Reminder Queue</strong>, <strong>PDPA
-        Export &amp; Closure</strong>, and confirmed <strong>Banglalink AppLink SMS/OTP</strong>.
+        mobile-first Bangla/English <strong>Installable PWA</strong> featuring
+        <strong>Simple Landlord Mode (সহজ মোড)</strong> for non-tech owners. Landlords speak
+        naturally in Bangla/Banglish (with Bangla TTS readout) or tap 1-click Quick-Collect—backed
+        by an immutable PostgreSQL ledger (<code>BIGINT *_paisa</code>), <strong>Tamper-Proof QR
+        Receipts (<code>/verify/:code</code>)</strong>, <strong>TrxID Reconciliation</strong>,
+        <strong>Monthly &amp; Annual Tax Reports (PDF/CSV)</strong>, automated 1st-of-month
+        billing, <strong>Platform Ops Admin</strong>, <strong>PDPA Export</strong>, and
+        <strong>live <code>S1000</code> Banglalink AppLink SMS, OTP &amp; 2-Way Callbacks</strong>.
       </p>
 
       <h3>Team Details — Team: The Nerds (4 Members)</h3>
@@ -400,55 +401,56 @@
           <p class="kpi-label">Human-in-the-Loop Bangla Voice Safety Pipeline</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">21 / 21</p>
+          <p class="kpi-num">22 / 22</p>
           <p class="kpi-label">PostgreSQL Tables with Integer Paisa &amp; Strict RLS</p>
         </div>
         <div class="card-accent">
           <p class="kpi-num">S1000</p>
-          <p class="kpi-label">Live Banglalink AppLink SMS &amp; Feature-Gated OTP</p>
+          <p class="kpi-label">Live Banglalink AppLink SMS, OTP &amp; 2-Way Callbacks</p>
         </div>
       </div>
 
       <h3>Three Core Engineering Pillars</h3>
       <ol>
         <li>
-          <strong>Safe Bangla &amp; Banglish Voice-to-Confirmed-Ledger (+ TTS Readout):</strong>
-          Landlords speak naturally—<em>"ফ্ল্যাট 3B এর রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em> or
-          <em>"Unit 1 A Paid Rent"</em>. Our unified <strong>Google Gemini API</strong> pipeline
-          (<code>gemini-3.5-flash-lite</code> + 3 live 3.x fallbacks) validates audio magic bytes,
-          transcribes in-memory with landlord vocabulary hints, resolves <code>use_full_due</code>
-          and close unit matches (<code>4K→4A</code>) in PostgreSQL, flags duplicates/mismatches,
-          reads answers via Web Speech TTS, and requires explicit confirmation before any write/SMS.
+          <strong>Safe Bangla Voice + <code>সহজ মোড</code> (Simple Landlord Mode) &amp; PWA:</strong>
+          Landlords speak naturally—<em>"ফ্ল্যাট 3B এর রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em>—or tap
+          4 oversized Bangla buttons in <strong>Simple Mode</strong> (1-tap Quick-Collect + spoken
+          Bangla monthly summary) installed on Android/iOS as a PWA. Our <strong>Google Gemini
+          API</strong> pipeline validates audio magic bytes, transcribes in-memory with landlord
+          vocab hints, resolves <code>use_full_due</code> &amp; close unit matches
+          (<code>4K→4A</code>), flags duplicates, and requires confirmation before any write/SMS.
         </li>
         <li>
-          <strong>Immutable Ledger, Deposits, Reports &amp; Overdue Queue:</strong> Stored in
-          <code>BIGINT *_paisa</code> across <strong>6 SQL migrations and 21 RLS tables</strong>
-          with composite FKs, FIFO allocations, utility edits, <strong>Security Deposits</strong>,
-          immutable reversals &amp; expense soft-voids, lease move-outs, maintenance timelines,
-          <strong>Digital Receipts</strong>, <strong>TrxID Reconciliation</strong>,
-          <strong>Monthly Reports &amp; 12-Month Annual Tax Packs (PDF/CSV)</strong>,
-          <strong>Overdue Reminder Queue</strong>, and <strong>PDPA Export &amp; Closure</strong>.
+          <strong>Immutable Ledger, QR Receipts, Cron &amp; Platform Ops Admin:</strong> Stored in
+          <code>BIGINT *_paisa</code> across <strong>8 SQL migrations and 22 RLS tables</strong>
+          with composite FKs, FIFO allocations, automated 1st-of-month billing cron, Security
+          Deposits, immutable reversals, <strong>Tamper-Proof QR Receipts
+          (<code>/verify/:code</code>)</strong>, <strong>TrxID Reconciliation</strong>,
+          <strong>Monthly &amp; 12-Month Annual Tax Packs (PDF/CSV)</strong>,
+          <strong>100% RLS-Safe Platform Ops Admin Panel</strong> (zero <code>service_role</code>),
+          and <strong>PDPA Export &amp; Closure</strong>.
         </li>
         <li>
-          <strong>$0/Month Static-IP Banglalink AppLink SMS &amp; OTP (<code>APP_019181</code>):</strong>
-          Confirmed receipts &amp; reminders dispatch via <code>POST api.applink.com.bd/sms/send</code>
-          —with <strong>AppLink OTP</strong> built end-to-end (gated via
-          <code>APPLINK_OTP_ENABLED</code>)—through our Render Free HMAC+nonce relay over
-          <strong>Fixie Free</strong> (<code>52.87.82.133</code>, <code>52.5.155.132</code>) + 10m
-          Cron warm-up, optional multi-operator BD SMS router, and <code>install-vm.sh</code> VPS
-          portability.
+          <strong>$0/Month Live Banglalink AppLink SMS, OTP &amp; Webhooks (<code>APP_019181</code>):</strong>
+          Live <code>S1000</code> verified for confirmed receipts, <strong>Post-Signup Banglalink
+          OTP Activation + Welcome SMS</strong>, and <strong>2-Way Callbacks</strong>
+          (<code>/api/applink/subscription/notify</code>, <code>/sms/report</code>)—through our
+          Render Free HMAC+nonce relay (<code>v0.3.2</code>) over <strong>Fixie Free</strong>
+          (<code>52.87.82.133</code>, <code>52.5.155.132</code>) + 10m Cron warm-up and 1-tap
+          WhatsApp fallbacks.
         </li>
       </ol>
 
       <h3>Production-Ready Engineering Beyond the Hackathon</h3>
       <p>
-        Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as a WCAG 2.2 AA
-        strictly typed TypeScript modular monolith verified by <strong>86/86 automated Vitest
-        tests</strong>, <strong>0 production audit vulnerabilities</strong>, and <strong>22/22 live
-        production probes</strong>, RentReady AI runs end-to-end at <strong>$0/month</strong>.
-        During the Dec 6–16 Enhancement Sprint, Team The Nerds will activate live AppLink OTP,
-        finalize operator approval, and onboard 5–10 Dhaka landlords into a 60-day pilot (৳350/mo
-        Pro tier, ~74% projected gross margin).
+        Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as an installable
+        WCAG 2.2 AA strictly typed TypeScript modular monolith verified by <strong>97/97 automated
+        Vitest tests</strong>, <strong>0 production audit vulnerabilities</strong>, automated
+        GitHub Actions CI/CD (test → Supabase DB push → Workers deploy → Render hook), and live
+        <code>S1000</code> AppLink proofs, RentReady AI runs end-to-end at
+        <strong>$0/month</strong> and is ready to launch a 5–10 Dhaka landlord pilot immediately
+        (৳350/mo Pro tier, ~74% projected gross margin).
       </p>
 
       <div class="page-footer">
@@ -610,29 +612,27 @@
         </div>
       </div>
 
-      <h3>Production-Grade Operations (Touch UI + Voice Parity)</h3>
+      <h3>Production-Grade Operations (Simple Mode + Pro Mode + Voice Parity)</h3>
       <ul>
         <li>
-          <strong>Digital Receipts, Reconciliation &amp; Overdue Queue:</strong> Bilingual receipts
-          (<code>RR-YYYYMM-XXXXXX</code>) with 1-tap <strong>AppLink SMS</strong> &amp;
-          <strong>WhatsApp</strong>, pre-confirmation duplicate/mismatch guards
-          (<code>/api/payments/check</code>), batch <strong>TrxID Reconciliation</strong>, safe
-          <strong>Overdue Reminder Queue</strong> (<code>/api/notifications/reminder-queue</code>),
-          <strong>Security Deposits</strong>, and immutable expense soft-voids.
+          <strong>Tamper-Proof QR Receipts, Simple Mode &amp; Reconciliation:</strong> Bilingual
+          receipts (<code>RR-YYYYMM-XXXXXX</code>) embed scannable SVG QR codes linking to
+          zero-PII public ledger verification (<code>/verify/:code</code>), paired with
+          <strong>Simple Landlord Mode (সহজ মোড)</strong> 1-tap Quick-Collect + Bangla TTS audio
+          summaries, duplicate/mismatch guards (<code>/api/payments/check</code>), batch
+          <strong>TrxID Reconciliation</strong>, and <strong>Overdue Reminder Queue</strong>.
         </li>
         <li>
-          <strong>Monthly &amp; Annual Tax Reports + Complete Lifecycle CRUD:</strong> Per-building
-          <strong>Monthly Owner Reports</strong> &amp; <strong>12-Month Annual Tax Packs</strong>
-          (A4 PDF &amp; formula-safe CSV via <code>/api/reports/{monthly,annual}</code>), utility
-          edits, property/unit/tenant CRUD + <strong>Lease Move-Out</strong>, and maintenance
-          timelines linked to repair costs.
+          <strong>Monthly &amp; Annual Tax Reports, Auto-Billing &amp; Lifecycle CRUD:</strong>
+          Automated 1st-of-month Dhaka billing cron, per-building <strong>Monthly Owner
+          Reports</strong> &amp; <strong>12-Month Annual Tax Packs</strong> (A4 PDF &amp; CSV),
+          utility edits, Security Deposits, lease move-out, and maintenance timelines + photos.
         </li>
         <li>
-          <strong>WCAG 2.2 AA Bilingual UX, Voice TTS, OTP &amp; PDPA Self-Service:</strong>
-          Searchable <strong>Voice History</strong> + <strong>Bangla/English Web Speech TTS</strong>
-          readout, Owner Profile + feature-gated <strong>Banglalink OTP</strong>, PII-scrubbed
-          telemetry, and <strong>PDPA Export &amp; Account Closure</strong>
-          (<code>/api/account/{export,request-closure}</code>).
+          <strong>Installable PWA, Live AppLink OTP, Admin Ops &amp; PDPA:</strong> Home-screen
+          Android/iOS PWA (<code>sw.js</code> + PNG icons), <strong>Post-Signup Banglalink OTP
+          Activation + Welcome SMS</strong>, <strong>100% RLS-Safe Platform Ops Admin Panel</strong>,
+          Voice History + TTS, and <strong>PDPA Export &amp; Account Closure</strong>.
         </li>
       </ul>
 
@@ -691,8 +691,8 @@
           <line x1="336" y1="54" x2="386" y2="30" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="390" y="6" width="284" height="48" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.4" />
           <text x="532" y="23" text-anchor="middle" font-size="10" font-weight="700" fill="#064e3b">Supabase PostgreSQL + Auth (100% RLS)</text>
-          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">6 Migrations • 21 Tables • Composite FKs • BIGINT *_paisa</text>
-          <text x="532" y="47" text-anchor="middle" font-size="8.2" fill="#047857">3 Atomic RPCs • 2 security_invoker Views • Append-Only Audit</text>
+          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">8 Migrations • 22 Tables • Composite FKs • BIGINT *_paisa</text>
+          <text x="532" y="47" text-anchor="middle" font-size="8.2" fill="#047857">Atomic Ledger, QR Verify &amp; Admin RPCs • Append-Only Audit</text>
 
           <!-- Middle Right: Google Gemini -->
           <line x1="336" y1="89" x2="386" y2="89" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
@@ -741,14 +741,14 @@
           <h3 style="margin-top: 0">Security &amp; Multi-Tenant Isolation</h3>
           <ul style="margin-bottom: 0">
             <li>
-              <strong>100% RLS + Composite FKs:</strong> All <strong>21/21 tables</strong> enforce
+              <strong>100% RLS + Composite FKs:</strong> All <strong>22/22 tables</strong> enforce
               <code>landlord_id = auth.uid()</code> plus composite cross-tenant FKs (Migrations
-              004–006) and <code>security_invoker</code> views/RPCs.
+              001–008), <code>security_invoker</code> views, and RLS-checked Admin &amp; QR RPCs.
             </li>
             <li>
-              <strong>Zero <code>service_role</code> in User Routes:</strong> Worker validates and
-              forwards the caller's Supabase JWT; enforces CSP, HSTS, rate limits, audio
-              magic-byte checks &amp; PII-scrubbed telemetry.
+              <strong>Zero <code>service_role</code> Anywhere:</strong> Worker validates and
+              forwards the caller's Supabase JWT across all user &amp; Platform Ops Admin routes;
+              enforces CSP, HSTS, rate limits, audio magic-byte checks &amp; PII-scrubbed telemetry.
             </li>
             <li>
               <strong>Append-Only &amp; Privacy:</strong> Zero <code>UPDATE</code>/<code>DELETE</code>
@@ -760,15 +760,15 @@
         </div>
       </div>
 
-      <h3>Automated Quality Verification (GitHub Actions CI)</h3>
+      <h3>Automated Quality Verification &amp; CI/CD (GitHub Actions)</h3>
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
-        builds, and <strong>86/86 automated Vitest tests</strong> (plus <code>pnpm audit --prod</code>
-        = 0 vulns) verifying integer money math, 21/21 RLS &amp; composite FKs, deposits/edit/move-out,
-        PDPA export &amp; closure, duplicate/mismatch reconciliation, Monthly &amp; Annual Tax
-        Reports, XSS-safe receipts &amp; CSV neutralization, PII-scrubbed telemetry, Gemini 3.x
-        failover, HMAC+nonce+Fixie proxy guards, and HTTP 200 AppLink SMS/OTP errors
-        (<code>E1303</code>/<code>E1313</code>).
+        builds (0 <code>.map</code> files), <code>pnpm audit --prod</code> (0 vulns),
+        <strong>97/97 automated Vitest tests</strong> (covering integer paisa math, 22/22 RLS +
+        composite FKs, Simple Mode, QR verification, Platform Ops Admin, 2-way AppLink callbacks,
+        Gemini 3.x failover, HMAC+nonce relay, and <code>S1000</code>/<code>E1303</code>/<code>E1313</code>
+        handling), then auto-pushes Supabase migrations, deploys Cloudflare Workers, and triggers
+        Render.
       </p>
 
       <div class="card-warn">
@@ -821,19 +821,28 @@
             <td><strong>SMS MT API</strong></td>
             <td><code>POST https://api.applink.com.bd/sms/send</code></td>
             <td>
-              Confirmed Bangla/English payment receipts (paid amount + remaining due) &amp; polite
-              overdue rent reminders
+              Confirmed Bangla/English payment receipts, post-OTP Welcome SMS &amp; polite overdue
+              rent reminders (supports <code>tel:880...</code> &amp; masked subscriber IDs)
             </td>
-            <td><span class="badge-live">Live in MVP (Release A)</span></td>
+            <td><span class="badge-live">Live • Verified S1000</span></td>
           </tr>
           <tr>
             <td><strong>OTP API</strong></td>
             <td><code>POST /otp/request</code> &amp; <code>/otp/verify</code></td>
             <td>
-              Banglalink landlord phone verification (<code>otp_verifications</code>, zero plaintext
-              codes, Profile UI + relay ready)
+              Post-signup Banglalink account activation, Profile Settings OTP card &amp; tenant
+              SMS linking (<code>applink_subscriber_id</code>, zero plaintext OTP)
             </td>
-            <td><span class="badge-sprint">Built • Gated (6–16 Dec)</span></td>
+            <td><span class="badge-live">Live • Verified S1000</span></td>
+          </tr>
+          <tr>
+            <td><strong>2-Way Callbacks</strong></td>
+            <td><code>/api/applink/{subscription/notify,sms/report}</code></td>
+            <td>
+              Inbound subscription status &amp; SMS delivery report webhooks with constant-time
+              credential check, deduplication &amp; <code>S1000</code> ack
+            </td>
+            <td><span class="badge-live">Live in Production</span></td>
           </tr>
         </tbody>
       </table>
@@ -1034,12 +1043,12 @@
 
       <div class="grid-3">
         <div class="card-accent">
-          <p class="kpi-num">86 / 86</p>
-          <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; Export Tests Passing</p>
+          <p class="kpi-num">97 / 97</p>
+          <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; Ops Tests Passing</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">22 / 22</p>
-          <p class="kpi-label">Live Production Endpoint, Header &amp; Auth Probes Passing</p>
+          <p class="kpi-num">S1000</p>
+          <p class="kpi-label">Live Banglalink AppLink OTP &amp; SMS Verified on APP_019181</p>
         </div>
         <div class="card-accent">
           <p class="kpi-num">$0 / mo</p>
@@ -1047,39 +1056,38 @@
         </div>
       </div>
 
-      <h3>Live Banglalink AppLink SMS Verification Proof</h3>
+      <h3>Live Banglalink AppLink SMS &amp; OTP Verification Proof</h3>
       <div class="grid-2">
         <div class="placeholder-box">
           <strong>[INSERT SCREENSHOT 1]</strong><br /><br />
-          RentReady AI <strong>SMS Delivery &amp; Audit Trail</strong> tab showing live<br />
-          <code>statusCode: "S1000"</code> + <code>requestId</code> + Digital Receipt &amp; Owner Report
+          RentReady AI <strong>AppLink OTP Activation / SMS Log &amp; QR Receipt</strong> showing
+          live <code>statusCode: "S1000"</code> + <code>requestId</code> &amp; Verified QR page
         </div>
         <div class="placeholder-box">
           <strong>[INSERT SCREENSHOT 2]</strong><br /><br />
           Real Banglalink Test Handset receiving the live<br />
-          Bangla RentReady AI Payment Receipt SMS
+          Bangla RentReady AI OTP &amp; Payment Receipt SMS
         </div>
       </div>
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
-      <div class="flow-box">✓ packages/shared   (27 tests) — BigInt paisa math, BD phones, 21/21 RLS + composite FKs,
-                                 Migration 006 invariants, Deposits/CRUD/PDPA Zod &amp; WCAG gates
-✓ services/relay    (10 tests) — HMAC-SHA256 + single-use nonce + 60s replay guard, S1000 SMS
-                                 &amp; AppLink OTP, HTTP 200 E1303/E1313, FIXIE_URL redaction
-✓ apps/api          (34 tests) — Fail-closed 401 across all CRUD/Deposits/Reminders/Tax/OTP,
-                                 close-match (4K→4A), Gemini 3.x failover, Monthly &amp; Annual Tax
-✓ apps/web          (13 tests) — 100% bn/en parity, ZERO demo copy guard, friendly signup/mic
-                                 errors, TrxID reconciliation, Annual Tax CSV/PDF &amp; PII scrub</div>
+      <div class="flow-box">✓ packages/shared   (30 tests) — BigInt paisa math, BD phones, 22/22 RLS + composite FKs,
+                                 Migrations 001–008 invariants, zero service_role &amp; WCAG gates
+✓ services/relay    (11 tests) — HMAC-SHA256 + nonce + 60s replay guard, S1000 SMS/OTP/Sub,
+                                 masked subscriberId, HTTP 200 E1303/E1313, FIXIE_URL redaction
+✓ apps/api          (40 tests) — Fail-closed 401, Admin Ops &amp; QR verify RPCs, 2-way AppLink
+                                 callbacks, SPA fallback, 4K→4A close-match &amp; Gemini 3.x failover
+✓ apps/web          (16 tests) — 100% bn/en parity, Simple Landlord Mode, TrxID reconciliation,
+                                 Annual Tax CSV/PDF, friendly errors &amp; PII-scrubbed telemetry</div>
 
       <div class="grid-2" style="margin-top: 8px">
         <div class="card">
-          <h3 style="margin-top: 0">Live Today &amp; Ready to Ship by 16 Dec</h3>
+          <h3 style="margin-top: 0">Live Today &amp; Pilot-Ready Immediately</h3>
           <p style="margin-bottom: 0">
-            Our modular monolith, 6 SQL migrations (21 RLS tables), idempotent test seeder
-            (<code>pnpm seed:demo</code>), Dockerized AppLink SMS/OTP relay with Cron keep-warm,
-            WCAG 2.2 AA Bangladeshi UX, and GitHub Actions CI are live and passing. If shortlisted
-            on Dec 5, we will dedicate Dec 6–16 to jury feedback, flipping live AppLink OTP, and
-            pilot onboarding.
+            Our modular monolith, 8 SQL migrations (22 RLS tables), Simple Landlord Mode + PWA,
+            tamper-proof QR receipts, RLS-safe Platform Ops Admin, Dockerized AppLink SMS/OTP relay
+            (<code>v0.3.2</code>) with Cron keep-warm, and GitHub Actions CI/CD are live and
+            passing—ready to onboard our first 5–10 Dhaka pilot landlords immediately.
           </p>
         </div>
         <div class="card-accent">
