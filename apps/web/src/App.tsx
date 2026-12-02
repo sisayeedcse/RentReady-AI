@@ -684,11 +684,11 @@ export function App() {
       </aside>
 
       {/* RIGHT WORKSPACE COLUMN */}
-      <div className="flex min-w-0 flex-1 flex-col pb-24 md:pb-0">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-24 md:pb-0">
         {/* Top Workspace Utility Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-[var(--border-default)] bg-white/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border-default)] bg-white/95 px-3 backdrop-blur-sm sm:gap-3 sm:px-6">
           {/* Mobile Brand + Active View */}
-          <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => selectTab("dashboard")}
@@ -697,7 +697,7 @@ export function App() {
             >
               <Building2 className="h-4 w-4" aria-hidden="true" />
             </button>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h1 className="truncate text-sm font-bold tracking-tight text-[var(--ink-primary)] sm:text-[15px]">
                 {activeNav?.label ?? t(locale, "brand")}
               </h1>
@@ -711,23 +711,25 @@ export function App() {
           </div>
 
           {/* Right Utilities */}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             {isPlatformAdmin && (
               <Button
                 variant={tab === "admin" && !simpleMode ? "primary" : "secondary"}
                 size="sm"
+                className="hidden md:inline-flex"
                 onClick={() => {
                   toggleSimpleMode(false);
                   selectTab("admin");
                 }}
               >
                 <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
-                <span className="hidden sm:inline">Admin Ops</span>
+                <span>Admin Ops</span>
               </Button>
             )}
             <Button
               variant={simpleMode ? "primary" : "subtle"}
               size="sm"
+              className="px-2.5 sm:px-3"
               onClick={() => toggleSimpleMode()}
               aria-pressed={simpleMode}
               title={
@@ -745,7 +747,7 @@ export function App() {
                 {simpleMode
                   ? locale === "bn"
                     ? "পূর্ণ মোড"
-                    : "Full Mode"
+                    : "Full"
                   : locale === "bn"
                     ? "সহজ মোড"
                     : "Simple"}
@@ -765,15 +767,17 @@ export function App() {
             <Button
               variant="secondary"
               size="sm"
+              className="hidden sm:inline-flex"
               onClick={() => setSettingsOpen(true)}
               aria-label={locale === "bn" ? "অ্যাকাউন্ট ও মালিকের সেটিংস" : "Owner Profile & Settings"}
             >
               <Settings className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-              <span className="hidden sm:inline">{t(locale, "settings")}</span>
+              <span className="hidden md:inline">{t(locale, "settings")}</span>
             </Button>
             <Button
               variant="secondary"
               size="sm"
+              className="px-2.5 sm:px-3"
               onClick={toggleLocale}
               aria-label={
                 locale === "bn" ? "Switch language to English" : "ভাষা বাংলায় পরিবর্তন করুন"
@@ -782,14 +786,6 @@ export function App() {
               <Globe className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
               <span>{t(locale, "switchLang")}</span>
             </Button>
-            <button
-              type="button"
-              onClick={() => void handleSignOut()}
-              aria-label={t(locale, "signOut")}
-              className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-default)] bg-white text-[var(--ink-secondary)] transition-colors hover:bg-rose-50 hover:text-rose-700 md:hidden"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-            </button>
           </div>
         </header>
 
@@ -1002,6 +998,24 @@ export function App() {
                   </button>
                 );
               })}
+              {isPlatformAdmin && (
+                <button
+                  type="button"
+                  aria-current={tab === "admin" ? "page" : undefined}
+                  onClick={() => {
+                    toggleSimpleMode(false);
+                    selectTab("admin");
+                  }}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    tab === "admin"
+                      ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#046c4e]"
+                      : "border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+                  }`}
+                >
+                  <ShieldCheck className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+                  <span className="truncate">Admin Ops</span>
+                </button>
+              )}
             </div>
 
             <button

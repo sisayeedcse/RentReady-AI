@@ -204,11 +204,19 @@ export function DashboardView({
             meta={
               (s?.overdue_obligations_count ?? 0) > 0
                 ? locale === "bn"
-                  ? `${s?.overdue_obligations_count}টি বকেয়া বিল`
-                  : `${s?.overdue_obligations_count} pending bill(s)`
-                : locale === "bn"
-                  ? "সব পরিশোধিত"
-                  : "All settled"
+                  ? `${s?.overdue_obligations_count}টি মেয়াদোত্তীর্ণ বিল`
+                  : `${s?.overdue_obligations_count} overdue bill(s)`
+                : outstandingPaisa > 0
+                  ? (data?.overdue_obligations.length ?? 0) > 0
+                    ? locale === "bn"
+                      ? `${data?.overdue_obligations.length}টি বকেয়া বিল`
+                      : `${data?.overdue_obligations.length} unpaid bill(s)`
+                    : locale === "bn"
+                      ? "বকেয়া আছে"
+                      : "Balance due"
+                  : locale === "bn"
+                    ? "সব পরিশোধিত"
+                    : "All settled"
             }
             icon={<AlertCircle className="h-4 w-4 text-amber-700" aria-hidden="true" />}
           />

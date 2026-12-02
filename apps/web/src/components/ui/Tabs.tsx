@@ -26,7 +26,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`${fullWidth ? "flex w-full" : "inline-flex w-full sm:w-auto"} rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1 ${className}`}
+      className={`${fullWidth ? "flex w-full" : "inline-flex w-full sm:w-auto"} max-w-full flex-wrap gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1 ${className}`}
     >
       {options.map((opt) => {
         const active = value === opt.id;

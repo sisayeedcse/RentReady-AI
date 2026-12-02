@@ -602,7 +602,7 @@ export function HeroVoiceLauncher({
         )}
 
         {/* Clickable Prompt Suggestions */}
-        <div className="no-scrollbar mt-3 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 pb-0.5">
           {QUICK_CHIPS[locale].map((chip) => (
             <button
               key={chip}

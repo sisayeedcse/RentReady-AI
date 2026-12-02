@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 export function Modal({
   open,
@@ -92,7 +93,7 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  const modalNode = (
     <div
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#0d1512]/55 p-0 sm:items-center sm:p-4"
       onClick={onClose}
@@ -148,4 +149,7 @@ export function Modal({
       </div>
     </div>
   );
+
+  if (typeof document === "undefined") return modalNode;
+  return createPortal(modalNode, document.body);
 }

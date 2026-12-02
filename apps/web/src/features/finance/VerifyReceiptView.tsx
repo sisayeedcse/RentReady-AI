@@ -33,12 +33,14 @@ export function VerifyReceiptView({
 }) {
   const [loading, setLoading] = useState(true);
   const [receipt, setReceipt] = useState<VerifiedReceiptPayload | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<
+    { kind: "not_found" | "network"; serverError?: string } | null
+  >(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    setError(null);
+    setErrorState(null);
     fetch(`/api/receipts/verify/${encodeURIComponent(code)}`)
       .then(async (res) => {
         const json = (await res.json().catch(() => null)) as {
@@ -50,21 +52,12 @@ export function VerifyReceiptView({
         if (res.ok && json?.verified && json.receipt) {
           setReceipt(json.receipt);
         } else {
-          setError(
-            json?.error ??
-              (locale === "bn"
-                ? "এই রসিদ কোডটি যাচাই করা যায়নি।"
-                : "This receipt code could not be verified.")
-          );
+          setErrorState({ kind: "not_found", serverError: json?.error });
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setError(
-            locale === "bn"
-              ? "যাচাইকরণ সার্ভারে সংযোগ করা যাচ্ছে না।"
-              : "Could not connect to verification service."
-          );
+          setErrorState({ kind: "network" });
         }
       })
       .finally(() => {
@@ -73,7 +66,18 @@ export function VerifyReceiptView({
     return () => {
       cancelled = true;
     };
-  }, [code, locale]);
+  }, [code]);
+
+  const error = errorState
+    ? errorState.kind === "network"
+      ? locale === "bn"
+        ? "যাচাইকরণ সার্ভারে সংযোগ করা যাচ্ছে না।"
+        : "Could not connect to verification service."
+      : errorState.serverError ??
+        (locale === "bn"
+          ? "এই রসিদ কোডটি যাচাই করা যায়নি।"
+          : "This receipt code could not be verified.")
+    : null;
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-10">
