@@ -91,9 +91,11 @@ export async function dispatchApplinkSmsViaRelay(params: {
   }
 
   const endpoint = `${relayUrl.replace(/\/+$/, "")}/relay/applink/sms/send`;
+  const trimmedSub = applinkSubscriberId?.trim() ?? "";
+  // Never allow broadcast "tel:all" on an individual tenant SMS path; route directly to the tenant's Banglalink number (or real masked subscriberId).
   const destinationAddress =
-    applinkSubscriberId && applinkSubscriberId.startsWith("tel:")
-      ? applinkSubscriberId.trim()
+    trimmedSub.startsWith("tel:") && trimmedSub.toLowerCase() !== "tel:all"
+      ? trimmedSub
       : toApplinkAddress(phoneE164);
   const rawBody = JSON.stringify({
     message,

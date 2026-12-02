@@ -754,7 +754,7 @@ export function SimpleModeView({
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-default)] bg-white px-3 py-2 hover:text-[#046c4e]"
         >
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
-          {locale === "bn" ? "ভাড়াটিয়া ও OTP লিঙ্ক" : "Tenants & OTP Link"}
+          {locale === "bn" ? "ভাড়াটিয়া তালিকা" : "Tenants Directory"}
         </button>
         <button
           type="button"

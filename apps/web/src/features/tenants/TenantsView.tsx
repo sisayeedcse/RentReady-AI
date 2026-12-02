@@ -611,14 +611,14 @@ export function TenantsView({
                     )}
                   </div>
                   {tn.is_banglalink && (
-                    <Badge tone={tn.applink_subscriber_id ? "emerald" : "amber"}>
-                      {tn.applink_subscriber_id
+                    <Badge tone="emerald">
+                      {tn.applink_verified_at
                         ? locale === "bn"
-                          ? "AppLink SMS ✓"
-                          : "AppLink SMS ✓"
+                          ? "বাংলালিংক SMS · OTP ✓"
+                          : "AppLink SMS · OTP ✓"
                         : locale === "bn"
-                          ? "বাংলালিংক (OTP বাকি)"
-                          : "BL (Link OTP)"}
+                          ? "বাংলালিংক SMS ✓"
+                          : "AppLink SMS ✓"}
                     </Badge>
                   )}
                 </div>
@@ -649,7 +649,7 @@ export function TenantsView({
                         {locale === "bn" ? "বরাদ্দ করুন" : "Assign"}
                       </Button>
                     )}
-                    {tn.is_banglalink && (
+                    {tn.is_banglalink && !tn.applink_verified_at && (
                       <Button
                         variant="secondary"
                         size="sm"
@@ -661,7 +661,7 @@ export function TenantsView({
                         }}
                       >
                         <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
-                        {locale === "bn" ? "OTP লিঙ্ক" : "Link OTP"}
+                        {locale === "bn" ? "OTP যাচাই" : "Verify OTP"}
                       </Button>
                     )}
                     <button
@@ -1006,8 +1006,8 @@ export function TenantsView({
                 }
                 hint={
                   locale === "bn"
-                    ? "OTP ভেরিফিকেশনের মাধ্যমে স্বয়ংক্রিয়ভাবে সেট হয় (যেমন: tel:B%3D... অথবা টেস্টে tel:all)।"
-                    : "Set automatically via AppLink OTP (e.g. tel:B%3D... or tel:all for single-handset testing)."
+                    ? "সরাসরি বাংলালিংক SMS-এর জন্য ফাঁকা রাখুন (শুধুমাত্র মাস্কড ID থাকলে প্রয়োজন)।"
+                    : "Leave blank for direct Banglalink SMS (only needed if a masked subscriber ID is used)."
                 }
               >
                 <Input

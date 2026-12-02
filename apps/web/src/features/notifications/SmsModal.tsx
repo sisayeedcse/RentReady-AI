@@ -238,8 +238,8 @@ export function SmsModal({
             {!result.ok && result.statusCode === "E1951" && (
               <p className="mt-1.5 text-[11px] leading-relaxed font-medium text-amber-900">
                 {locale === "bn"
-                  ? "পরামর্শ: ভাড়াটিয়া ট্যাব থেকে এই বাংলালিংক নম্বরটি 'OTP লিঙ্ক' করুন অথবা সম্পাদনা করে AppLink Subscriber ID যুক্ত করুন।"
-                  : "Tip: Link this Banglalink tenant in the Tenants tab via 'Link OTP' or set their AppLink Subscriber ID in Edit Tenant."}
+                  ? "পরামর্শ: নম্বরটি সঠিক বাংলালিংক (019/014) এবং AppLink-এ অনুমোদিত কি না যাচাই করুন, অথবা WhatsApp/কপি ব্যবহার করুন।"
+                  : "Tip: Confirm this is a valid Banglalink (019/014) number allowed in AppLink, or send immediately via WhatsApp / Copy."}
               </p>
             )}
           </div>

@@ -180,7 +180,7 @@ if (data?.statusCode === "E1303") {
   console.error("\nACTION NEEDED (E1313): Auth failed. Check APPLINK_APPLICATION_ID & APPLINK_PASSWORD.");
 } else if (data?.statusCode === "E1951") {
   console.error(
-    "\nACTION NEEDED (E1951): APP_019181 requires an active subscription (and possibly masked subscriberId). Run --otp-request first to subscribe via OTP and get the subscriberId, OR send 'START <keyword>' to 21213 from your Banglalink handset."
+    "\nACTION NEEDED (E1951): Address rejected by AppLink. Confirm the number is whitelisted for APP_019181 (or if masked ID is enabled, run --otp-request first)."
   );
 }
 process.exit(1);
