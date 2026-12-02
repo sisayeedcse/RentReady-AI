@@ -1,4 +1,5 @@
 import { bdtToPaisa, formatBdt } from "@rentready/shared/money";
+import { isBanglalinkPrefix } from "@rentready/shared/phone";
 import {
   AlertTriangle,
   Building2,
@@ -145,10 +146,12 @@ export function VoiceConfirmationCard({
   selectedTenancyId,
   selectedPropertyId,
   editedSms,
+  sendReceiptSms = true,
   confirming,
   onSelectTenancy,
   onSelectProperty,
   onChangeSms,
+  onToggleSendReceiptSms,
   onConfirm,
   onReject
 }: {
@@ -157,10 +160,12 @@ export function VoiceConfirmationCard({
   selectedTenancyId: string;
   selectedPropertyId: string;
   editedSms: string;
+  sendReceiptSms?: boolean;
   confirming: boolean;
   onSelectTenancy: (id: string) => void;
   onSelectProperty: (id: string) => void;
   onChangeSms: (text: string) => void;
+  onToggleSendReceiptSms?: (next: boolean) => void;
   onConfirm: () => void;
   onReject: () => void;
 }) {
@@ -537,6 +542,45 @@ export function VoiceConfirmationCard({
             ))}
           </div>
         )}
+
+        {/* Banglalink Auto-SMS Receipt Opt-In for Confirmed Rent Payments */}
+        {!isNotFound &&
+          result.intent === "record_rent_payment" &&
+          onToggleSendReceiptSms &&
+          (() => {
+            const tenantPhone = resolved.tenancy?.tenant_phone ?? "";
+            const isBl =
+              selectedCandidate?.is_banglalink === true ||
+              resolved.is_banglalink === true ||
+              (() => {
+                try {
+                  return tenantPhone ? isBanglalinkPrefix(tenantPhone) : false;
+                } catch {
+                  return false;
+                }
+              })();
+            if (!isBl) return null;
+            return (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                <input
+                  type="checkbox"
+                  checked={sendReceiptSms}
+                  onChange={(e) => onToggleSendReceiptSms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#046c4e]"
+                />
+                <span className="leading-relaxed">
+                  <strong className="block font-bold">
+                    {locale === "bn"
+                      ? "নিশ্চিত করলেই Banglalink AppLink SMS রসিদ পাঠান"
+                      : "Send instant Banglalink AppLink SMS receipt on confirmation"}
+                  </strong>
+                  {tenantPhone && (
+                    <span className="font-mono text-[11px] text-emerald-900">{tenantPhone}</span>
+                  )}
+                </span>
+              </label>
+            );
+          })()}
 
         {/* Action Buttons */}
         <div className="flex items-center justify-end gap-2 pt-1">

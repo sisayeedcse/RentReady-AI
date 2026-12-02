@@ -56,6 +56,10 @@ import {
   requestApplinkOtpViaRelay,
   verifyApplinkOtpViaRelay
 } from "../modules/notifications/applink.js";
+import {
+  dispatchConfirmedPaymentReceiptSms,
+  type PaymentReceiptSmsOutcome
+} from "../modules/notifications/receiptDispatch.js";
 import { dispatchRoutedSms } from "../modules/notifications/router.js";
 
 export interface DomainRouteOptions {
@@ -856,7 +860,25 @@ export function createDomainRoutes(
       const mapped = mapSafeDbError(error, "record_payment", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
-    return c.json({ data }, 201);
+
+    let receiptSms: PaymentReceiptSmsOutcome | null = null;
+    const rpcPayload = data as { payment_id?: string; idempotent_replay?: boolean } | null;
+    if (parsed.data.send_receipt_sms === true && !rpcPayload?.idempotent_replay) {
+      receiptSms = await dispatchConfirmedPaymentReceiptSms({
+        supabase: c.var.supabase,
+        landlordId: c.var.userId,
+        paymentId: rpcPayload?.payment_id ?? null,
+        tenancyId: parsed.data.tenancy_id,
+        obligationId: parsed.data.obligation_id ?? null,
+        amountPaisa: parsed.data.amount_paisa,
+        referenceNo: parsed.data.reference_no ?? null,
+        language: parsed.data.receipt_sms_language ?? "bn",
+        source: "ui",
+        env: c.env
+      });
+    }
+
+    return c.json({ data, receipt_sms: receiptSms }, 201);
   });
 
   r.post("/payments/:id/reverse", async (c) => {

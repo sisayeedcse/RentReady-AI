@@ -120,7 +120,9 @@ export const RecordPaymentRequestSchema = z.object({
   obligation_id: UuidSchema.optional(),
   reference_no: z.string().trim().max(80).optional(),
   notes: z.string().trim().max(500).optional(),
-  idempotency_key: IdempotencyKeySchema
+  idempotency_key: IdempotencyKeySchema,
+  send_receipt_sms: z.boolean().optional(),
+  receipt_sms_language: z.enum(["bn", "en"]).optional()
 });
 
 export const CheckPaymentWarningsSchema = z.object({

@@ -32,6 +32,10 @@ import {
   dispatchApplinkSmsViaRelay
 } from "../modules/notifications/applink.js";
 import {
+  dispatchConfirmedPaymentReceiptSms,
+  type PaymentReceiptSmsOutcome
+} from "../modules/notifications/receiptDispatch.js";
+import {
   buildTranscriptionPrompt,
   GeminiAudioAsrProvider
 } from "../modules/voice/asr.js";
@@ -656,7 +660,9 @@ export function createVoiceRoutes(
           .regex(/^[A-Za-z0-9._:-]+$/),
         selected_tenancy_id: UuidSchema.optional(),
         selected_property_id: UuidSchema.optional(),
-        edited_message: z.string().trim().min(5).max(480).optional()
+        edited_message: z.string().trim().min(5).max(480).optional(),
+        send_receipt_sms: z.boolean().optional(),
+        receipt_sms_language: z.enum(["bn", "en"]).optional()
       })
       .safeParse(await c.req.json().catch(() => null));
 
@@ -850,7 +856,23 @@ export function createVoiceRoutes(
         .update({ status: "executed", executed_record_id: paymentId })
         .eq("id", actionRow.id);
 
-      return c.json({ status: "executed", result: rpcRes });
+      let receiptSms: PaymentReceiptSmsOutcome | null = null;
+      if (body.data.send_receipt_sms === true) {
+        receiptSms = await dispatchConfirmedPaymentReceiptSms({
+          supabase,
+          landlordId: c.var.userId,
+          paymentId,
+          tenancyId: targetTenancy.tenancy_id,
+          obligationId: targetObligationId,
+          amountPaisa,
+          referenceNo: payload.reference_no ?? null,
+          language: body.data.receipt_sms_language ?? "bn",
+          source: "voice",
+          env: c.env
+        });
+      }
+
+      return c.json({ status: "executed", result: rpcRes, receipt_sms: receiptSms });
     }
 
     if (payload.intent === "record_expense" && targetPropertyId) {

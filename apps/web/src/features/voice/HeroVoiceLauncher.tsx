@@ -70,6 +70,7 @@ export function HeroVoiceLauncher({
   const [selectedTenancyId, setSelectedTenancyId] = useState("");
   const [selectedPropertyId, setSelectedPropertyId] = useState("");
   const [editedSms, setEditedSms] = useState("");
+  const [sendReceiptSms, setSendReceiptSms] = useState(true);
   const [banner, setBanner] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,6 +103,7 @@ export function HeroVoiceLauncher({
       setSelectedTenancyId("");
       setSelectedPropertyId("");
       setEditedSms("");
+      setSendReceiptSms(true);
 
       try {
         const res = await apiFetch<VoiceActionResult>("/api/voice/interpret", accessToken, {
@@ -256,13 +258,22 @@ export function HeroVoiceLauncher({
         status?: string;
         intent?: string;
         data?: unknown;
+        receipt_sms?: {
+          attempted?: boolean;
+          ok?: boolean;
+          status_code?: string;
+          request_id?: string | null;
+        } | null;
       }>(`/api/voice/actions/${result.action_id}/confirm`, accessToken, {
         method: "POST",
         body: JSON.stringify({
           idempotency_key: generateIdempotencyKey("hero-voice"),
           selected_tenancy_id: selectedTenancyId || undefined,
           selected_property_id: selectedPropertyId || undefined,
-          edited_message: editedSms || undefined
+          edited_message: editedSms || undefined,
+          send_receipt_sms:
+            result.intent === "record_rent_payment" ? sendReceiptSms : undefined,
+          receipt_sms_language: locale
         })
       });
       if (confirmRes.status === "answered") {
@@ -273,8 +284,15 @@ export function HeroVoiceLauncher({
         });
         return;
       }
-      const okMsg =
-        locale === "bn"
+      const smsSentOk = Boolean(confirmRes.receipt_sms?.attempted && confirmRes.receipt_sms.ok);
+      const refPart = confirmRes.receipt_sms?.request_id
+        ? ` · Ref ${confirmRes.receipt_sms.request_id}`
+        : "";
+      const okMsg = smsSentOk
+        ? locale === "bn"
+          ? `খাতায় যুক্ত ও Banglalink AppLink SMS রসিদ পাঠানো হয়েছে! (${confirmRes.receipt_sms?.status_code ?? "S1000"}${refPart})`
+          : `Saved to ledger & Banglalink AppLink SMS receipt sent! (${confirmRes.receipt_sms?.status_code ?? "S1000"}${refPart})`
+        : locale === "bn"
           ? "সফলভাবে আপনার খাতায় যুক্ত হয়েছে!"
           : "Saved to your ledger successfully!";
       setBanner(okMsg);
@@ -489,6 +507,8 @@ export function HeroVoiceLauncher({
               onSelectTenancy={handleSelectTenancy}
               onSelectProperty={setSelectedPropertyId}
               onChangeSms={setEditedSms}
+              sendReceiptSms={sendReceiptSms}
+              onToggleSendReceiptSms={setSendReceiptSms}
               onConfirm={() => void handleConfirm()}
               onReject={() => void handleReject()}
             />
@@ -654,6 +674,8 @@ export function HeroVoiceLauncher({
             onSelectTenancy={handleSelectTenancy}
             onSelectProperty={setSelectedPropertyId}
             onChangeSms={setEditedSms}
+            sendReceiptSms={sendReceiptSms}
+            onToggleSendReceiptSms={setSendReceiptSms}
             onConfirm={() => void handleConfirm()}
             onReject={() => void handleReject()}
           />

@@ -5,6 +5,7 @@ import {
   formatBdt,
   paisaToBdtString
 } from "@rentready/shared/money";
+import { isBanglalinkPrefix } from "@rentready/shared/phone";
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -219,6 +220,7 @@ export function FinanceView({
   const [payMethod, setPayMethod] = useState<"cash" | "bkash" | "nagad" | "bank" | "other">("bkash");
   const [payWarnings, setPayWarnings] = useState<PaymentWarningItem[]>([]);
   const [checkingWarnings, setCheckingWarnings] = useState(false);
+  const [sendBlReceiptSms, setSendBlReceiptSms] = useState(true);
   const [submittingPay, setSubmittingPay] = useState(false);
 
   // Digital Receipt & Reference Reconciliation Modals
@@ -413,7 +415,24 @@ export function FinanceView({
     setError(null);
     try {
       const amountPaisa = bdtToPaisa(payAmountBdt);
-      await apiFetch("/api/payments", accessToken, {
+      const isSelectedBl = (() => {
+        try {
+          return isBanglalinkPrefix(selectedObl.tenant_phone);
+        } catch {
+          return false;
+        }
+      })();
+      const wantsAutoSms = isSelectedBl && sendBlReceiptSms;
+      const payRes = await apiFetch<{
+        data: unknown;
+        receipt_sms?: {
+          attempted?: boolean;
+          ok?: boolean;
+          status_code?: string;
+          request_id?: string | null;
+          receipt_code?: string | null;
+        } | null;
+      }>("/api/payments", accessToken, {
         method: "POST",
         body: JSON.stringify({
           tenancy_id: selectedObl.tenancy_id,
@@ -422,7 +441,9 @@ export function FinanceView({
           payment_method: payMethod,
           reference_no: payRefNo.trim() || undefined,
           notes: payNotes.trim() || undefined,
-          idempotency_key: generateIdempotencyKey("pay")
+          idempotency_key: generateIdempotencyKey("pay"),
+          send_receipt_sms: wantsAutoSms,
+          receipt_sms_language: locale
         })
       });
       const remainingAfter = Math.max(0, selectedObl.outstanding_paisa - amountPaisa);
@@ -433,19 +454,43 @@ export function FinanceView({
       setPayRefNo("");
       setPayNotes("");
       setPayWarnings([]);
-      onToast?.(locale === "bn" ? "ভাড়া সফলভাবে জমা হয়েছে!" : "Rent payment recorded!");
+      setSendBlReceiptSms(true);
+
+      const smsSentOk = Boolean(payRes.receipt_sms?.attempted && payRes.receipt_sms.ok);
+      if (smsSentOk) {
+        const refPart = payRes.receipt_sms?.request_id
+          ? ` · Ref ${payRes.receipt_sms.request_id}`
+          : "";
+        onToast?.(
+          locale === "bn"
+            ? `ভাড়া গৃহীত ও Banglalink AppLink SMS রসিদ পাঠানো হয়েছে! (${payRes.receipt_sms?.status_code ?? "S1000"}${refPart})`
+            : `Payment accepted & Banglalink AppLink SMS receipt sent! (${payRes.receipt_sms?.status_code ?? "S1000"}${refPart})`
+        );
+      } else {
+        onToast?.(
+          payRes.receipt_sms?.attempted
+            ? locale === "bn"
+              ? `ভাড়া জমা হয়েছে, তবে AppLink SMS পাঠানো যায়নি (${payRes.receipt_sms.status_code ?? "ERROR"}) — নিচে থেকে আবার চেষ্টা করুন।`
+              : `Payment recorded, but AppLink SMS failed (${payRes.receipt_sms.status_code ?? "ERROR"}) — retry or share via WhatsApp.`
+            : locale === "bn"
+              ? "ভাড়া সফলভাবে জমা হয়েছে!"
+              : "Rent payment recorded!"
+        );
+      }
       await load();
 
-      onOpenSms({
-        tenantId: oblSnap.tenant_id,
-        tenantName: oblSnap.tenant_name,
-        phoneE164: oblSnap.tenant_phone,
-        templateType: "payment_receipt",
-        initialMessage:
-          locale === "bn"
-            ? `RentReady রসিদ: ${oblSnap.tenant_name} (ফ্ল্যাট ${oblSnap.unit_code}), ${oblSnap.billing_month.slice(0, 7)} এর ভাড়া বাবদ ${formatBdt(amountPaisa, "bn")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) গৃহীত হয়েছে। বকেয়া: ${formatBdt(remainingAfter, "bn")}। ধন্যবাদ।`
-            : `RentReady Receipt: ${formatBdt(amountPaisa, "en")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) received from ${oblSnap.tenant_name} (Unit ${oblSnap.unit_code}) for ${oblSnap.billing_month.slice(0, 7)}. Remaining due: ${formatBdt(remainingAfter, "en")}.`
-      });
+      if (!smsSentOk) {
+        onOpenSms({
+          tenantId: oblSnap.tenant_id,
+          tenantName: oblSnap.tenant_name,
+          phoneE164: oblSnap.tenant_phone,
+          templateType: "payment_receipt",
+          initialMessage:
+            locale === "bn"
+              ? `RentReady রসিদ: ${oblSnap.tenant_name} (ফ্ল্যাট ${oblSnap.unit_code}), ${oblSnap.billing_month.slice(0, 7)} এর ভাড়া বাবদ ${formatBdt(amountPaisa, "bn")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) গৃহীত হয়েছে। বকেয়া: ${formatBdt(remainingAfter, "bn")}। ধন্যবাদ।`
+              : `RentReady Receipt: ${formatBdt(amountPaisa, "en")} (${payMethod}${refSnap ? `, Ref: ${refSnap}` : ""}) received from ${oblSnap.tenant_name} (Unit ${oblSnap.unit_code}) for ${oblSnap.billing_month.slice(0, 7)}. Remaining due: ${formatBdt(remainingAfter, "en")}.`
+        });
+      }
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
@@ -2242,12 +2287,53 @@ export function FinanceView({
               </div>
             )}
 
+            {(() => {
+              let isBl = false;
+              try {
+                isBl = isBanglalinkPrefix(selectedObl.tenant_phone);
+              } catch {
+                isBl = false;
+              }
+              if (!isBl) return null;
+              return (
+                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                  <input
+                    type="checkbox"
+                    checked={sendBlReceiptSms}
+                    onChange={(e) => setSendBlReceiptSms(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#046c4e]"
+                  />
+                  <span className="leading-relaxed">
+                    <strong className="block font-bold">
+                      {locale === "bn"
+                        ? "পেমেন্ট গ্রহণ করলেই Banglalink AppLink SMS রসিদ পাঠান"
+                        : "Send instant Banglalink AppLink SMS receipt on acceptance"}
+                    </strong>
+                    <span className="font-mono text-[11px] text-emerald-900">
+                      {selectedObl.tenant_phone}
+                    </span>
+                  </span>
+                </label>
+              );
+            })()}
+
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="secondary" onClick={() => setSelectedObl(null)}>
                 {t(locale, "cancel")}
               </Button>
               <Button type="submit" variant="primary" loading={submittingPay}>
-                {locale === "bn" ? "সেভ ও SMS রসিদ" : "Save & SMS Receipt"}
+                {(() => {
+                  let isBl = false;
+                  try {
+                    isBl = isBanglalinkPrefix(selectedObl.tenant_phone);
+                  } catch {
+                    isBl = false;
+                  }
+                  if (isBl && sendBlReceiptSms) {
+                    return locale === "bn" ? "পেমেন্ট গ্রহণ ও SMS পাঠান" : "Accept & Send SMS";
+                  }
+                  return locale === "bn" ? "সেভ ও রসিদ অপশন" : "Save & Receipt Options";
+                })()}
               </Button>
             </div>
           </form>

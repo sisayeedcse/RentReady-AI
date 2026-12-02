@@ -1,4 +1,5 @@
 import { formatBdt } from "@rentready/shared/money";
+import { isBanglalinkPrefix } from "@rentready/shared/phone";
 import {
   Building2,
   CheckCircle2,
@@ -100,6 +101,7 @@ export function SimpleModeView({
   // 1-tap quick-collect state
   const [confirmingObl, setConfirmingObl] = useState<ObligationItem | null>(null);
   const [quickMethod, setQuickMethod] = useState<"cash" | "bkash" | "nagad" | "bank">("cash");
+  const [sendBlReceiptSms, setSendBlReceiptSms] = useState(true);
   const [paying, setPaying] = useState(false);
   const [lastPaid, setLastPaid] = useState<{
     tenantId: string;
@@ -109,6 +111,9 @@ export function SimpleModeView({
     billingMonth: string;
     amountPaisa: number;
     method: string;
+    smsSentOk?: boolean;
+    smsStatusCode?: string | null;
+    smsRequestId?: string | null;
   } | null>(null);
 
   // TTS speaking indicator
@@ -161,17 +166,35 @@ export function SimpleModeView({
     setPaying(true);
     setError(null);
     try {
-      await apiFetch("/api/payments", accessToken, {
+      const isBl = (() => {
+        try {
+          return isBanglalinkPrefix(confirmingObl.tenant_phone);
+        } catch {
+          return false;
+        }
+      })();
+      const payRes = await apiFetch<{
+        data: unknown;
+        receipt_sms?: {
+          attempted?: boolean;
+          ok?: boolean;
+          status_code?: string;
+          request_id?: string | null;
+        } | null;
+      }>("/api/payments", accessToken, {
         method: "POST",
         body: JSON.stringify({
           tenancy_id: confirmingObl.tenancy_id,
           obligation_id: confirmingObl.obligation_id,
           amount_paisa: confirmingObl.outstanding_paisa,
           payment_method: quickMethod,
-          idempotency_key: generateIdempotencyKey("quickpay")
+          idempotency_key: generateIdempotencyKey("quickpay"),
+          send_receipt_sms: isBl && sendBlReceiptSms,
+          receipt_sms_language: locale
         })
       });
 
+      const smsSentOk = Boolean(payRes.receipt_sms?.attempted && payRes.receipt_sms.ok);
       const paidInfo = {
         tenantId: confirmingObl.tenant_id,
         tenantName: confirmingObl.tenant_name,
@@ -179,10 +202,14 @@ export function SimpleModeView({
         unitCode: confirmingObl.unit_code,
         billingMonth: confirmingObl.billing_month,
         amountPaisa: confirmingObl.outstanding_paisa,
-        method: quickMethod
+        method: quickMethod,
+        smsSentOk,
+        smsStatusCode: payRes.receipt_sms?.status_code ?? null,
+        smsRequestId: payRes.receipt_sms?.request_id ?? null
       };
       setLastPaid(paidInfo);
       setConfirmingObl(null);
+      setSendBlReceiptSms(true);
 
       const spoken = buildQuickPayConfirmationSpeech({
         tenantName: paidInfo.tenantName,
@@ -196,9 +223,13 @@ export function SimpleModeView({
       }
 
       onToast?.(
-        locale === "bn"
-          ? `ফ্ল্যাট ${paidInfo.unitCode} এর ${formatBdt(paidInfo.amountPaisa, locale)} জমা হয়েছে!`
-          : `Recorded ${formatBdt(paidInfo.amountPaisa, locale)} for Unit ${paidInfo.unitCode}!`
+        smsSentOk
+          ? locale === "bn"
+            ? `ফ্ল্যাট ${paidInfo.unitCode} এর ${formatBdt(paidInfo.amountPaisa, locale)} জমা ও Banglalink SMS রসিদ পাঠানো হয়েছে! (${paidInfo.smsStatusCode ?? "S1000"})`
+            : `Recorded ${formatBdt(paidInfo.amountPaisa, locale)} for Unit ${paidInfo.unitCode} & Banglalink SMS sent (${paidInfo.smsStatusCode ?? "S1000"})!`
+          : locale === "bn"
+            ? `ফ্ল্যাট ${paidInfo.unitCode} এর ${formatBdt(paidInfo.amountPaisa, locale)} জমা হয়েছে!`
+            : `Recorded ${formatBdt(paidInfo.amountPaisa, locale)} for Unit ${paidInfo.unitCode}!`
       );
       await load();
     } catch (err) {
@@ -534,13 +565,22 @@ export function SimpleModeView({
                 <p className="text-xs font-medium text-emerald-800">
                   {lastPaid.tenantName} · {formatPaymentMethodLabel(lastPaid.method, locale)}
                 </p>
+                {lastPaid.smsSentOk && (
+                  <p className="mt-1 font-mono text-[11px] font-bold text-[#046c4e]">
+                    {locale === "bn" ? "Banglalink AppLink SMS রসিদ পাঠানো হয়েছে" : "Banglalink AppLink SMS Sent"}:{" "}
+                    {lastPaid.smsStatusCode ?? "S1000"}
+                    {lastPaid.smsRequestId ? ` · Ref ${lastPaid.smsRequestId}` : ""}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button variant="primary" size="md" onClick={openReceiptSmsForLastPaid}>
-                <Send className="h-4 w-4" aria-hidden="true" />
-                {locale === "bn" ? "SMS রসিদ পাঠান" : "Send SMS Receipt"}
-              </Button>
+              {!lastPaid.smsSentOk && (
+                <Button variant="primary" size="md" onClick={openReceiptSmsForLastPaid}>
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {locale === "bn" ? "SMS রসিদ পাঠান" : "Send SMS Receipt"}
+                </Button>
+              )}
               <Button variant="secondary" size="sm" onClick={() => setLastPaid(null)}>
                 {locale === "bn" ? "ঠিক আছে" : "Done"}
               </Button>
@@ -620,6 +660,7 @@ export function SimpleModeView({
                           onClick={() => {
                             setConfirmingObl(item);
                             setQuickMethod("cash");
+                            setSendBlReceiptSms(true);
                           }}
                           className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#046c4e] px-4 py-2.5 text-sm font-extrabold text-white shadow-xs transition-transform hover:bg-[#03543f] active:scale-[0.98]"
                         >
@@ -665,6 +706,35 @@ export function SimpleModeView({
                             </button>
                           ))}
                         </div>
+                        {(() => {
+                          let isBl = false;
+                          try {
+                            isBl = isBanglalinkPrefix(item.tenant_phone);
+                          } catch {
+                            isBl = false;
+                          }
+                          if (!isBl) return null;
+                          return (
+                            <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-950">
+                              <input
+                                type="checkbox"
+                                checked={sendBlReceiptSms}
+                                onChange={(e) => setSendBlReceiptSms(e.target.checked)}
+                                className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#046c4e]"
+                              />
+                              <span className="leading-relaxed">
+                                <strong className="block font-bold">
+                                  {locale === "bn"
+                                    ? "সাথে সাথে Banglalink AppLink SMS রসিদ পাঠান"
+                                    : "Send instant Banglalink AppLink SMS receipt"}
+                                </strong>
+                                <span className="font-mono text-[11px] text-emerald-900">
+                                  {item.tenant_phone}
+                                </span>
+                              </span>
+                            </label>
+                          );
+                        })()}
                         <div className="flex items-center gap-2 pt-1">
                           <Button
                             variant="primary"
