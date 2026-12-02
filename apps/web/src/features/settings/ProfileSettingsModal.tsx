@@ -1,6 +1,18 @@
 import { getDhakaDateString } from "@rentready/shared/date";
-import { AlertTriangle, Download, Mail, Phone, Settings, ShieldCheck, User } from "lucide-react";
+import { isBanglalinkPrefix, normalizeBdPhone } from "@rentready/shared/phone";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Mail,
+  Phone,
+  Send,
+  Settings,
+  ShieldCheck,
+  User
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Field, Input, Textarea } from "../../components/ui/Input";
 import { Modal } from "../../components/ui/Modal";
@@ -16,6 +28,7 @@ export interface ProfileData {
   full_name: string;
   phone_e164: string | null;
   preferred_lang?: Locale;
+  phone_verified_at?: string | null;
   closure_requested_at?: string | null;
 }
 
@@ -26,9 +39,11 @@ export function ProfileSettingsModal({
   email,
   initialName,
   initialPhone,
+  phoneVerifiedAt,
   closureRequestedAt,
   onClose,
   onSaved,
+  onOpenOtpVerify,
   onClosureRequested,
   onToast
 }: {
@@ -38,9 +53,11 @@ export function ProfileSettingsModal({
   email: string;
   initialName: string;
   initialPhone: string;
+  phoneVerifiedAt?: string | null;
   closureRequestedAt?: string | null;
   onClose: () => void;
   onSaved: (profile: ProfileData) => void;
+  onOpenOtpVerify?: (phoneToVerify: string) => void;
   onClosureRequested?: (requestedAt: string) => void;
   onToast?: (msg: string) => void;
 }) {
@@ -220,6 +237,59 @@ export function ProfileSettingsModal({
             leftIcon={<Mail className="h-4 w-4" />}
           />
         </Field>
+
+        {/* Banglalink AppLink Live OTP Activation Card */}
+        <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-bold text-emerald-950">
+                  {locale === "bn"
+                    ? "Banglalink AppLink OTP যাচাইকরণ"
+                    : "Banglalink AppLink OTP Status"}
+                </p>
+                {phoneVerifiedAt && (
+                  <Badge tone="emerald">
+                    <CheckCircle2 className="mr-0.5 inline h-3 w-3" aria-hidden="true" />
+                    {locale === "bn" ? "সক্রিয় ✓" : "Verified ✓"}
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-emerald-900/85">
+                {phoneVerifiedAt
+                  ? locale === "bn"
+                    ? `আপনার নম্বরটি ${formatDhakaDateTime(phoneVerifiedAt, locale)} তারিখে Banglalink AppLink OTP দ্বারা যাচাইকৃত।`
+                    : `Verified via Banglalink AppLink OTP on ${formatDhakaDateTime(phoneVerifiedAt, locale)}.`
+                  : locale === "bn"
+                    ? "019 বা 014 বাংলালিংক নম্বর দিয়ে OTP যাচাই করে আমাদের SMS তালিকায় যুক্ত হোন।"
+                    : "Verify your 019/014 Banglalink number via live AppLink OTP to activate SMS alerts."}
+              </p>
+            </div>
+            {onOpenOtpVerify && !phoneVerifiedAt && (() => {
+              let isBl = false;
+              let candidate = phone.trim();
+              try {
+                const e164 = normalizeBdPhone(candidate);
+                isBl = isBanglalinkPrefix(e164);
+                candidate = e164;
+              } catch {
+                isBl = false;
+              }
+              return (
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  disabled={!isBl}
+                  onClick={() => onOpenOtpVerify(candidate)}
+                >
+                  <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                  {locale === "bn" ? "OTP পাঠান" : "Verify OTP"}
+                </Button>
+              );
+            })()}
+          </div>
+        </div>
 
         {error && <AlertBanner tone="error" message={error} />}
 

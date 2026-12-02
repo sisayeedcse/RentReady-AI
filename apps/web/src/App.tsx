@@ -71,6 +71,11 @@ const ProfileSettingsModal = lazy(() =>
     default: m.ProfileSettingsModal
   }))
 );
+const ApplinkOtpModal = lazy(() =>
+  import("./features/settings/ApplinkOtpModal").then((m) => ({
+    default: m.ApplinkOtpModal
+  }))
+);
 const VerifyReceiptView = lazy(() =>
   import("./features/finance/VerifyReceiptView").then((m) => ({
     default: m.VerifyReceiptView
@@ -157,6 +162,12 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
+  const [phoneVerifiedAt, setPhoneVerifiedAt] = useState<string | null>(null);
+  const [otpModalState, setOtpModalState] = useState<{
+    open: boolean;
+    phone: string;
+    isPostSignup: boolean;
+  }>({ open: false, phone: "", isPostSignup: false });
   const [closureRequestedAt, setClosureRequestedAt] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -237,6 +248,7 @@ export function App() {
     if (!token) {
       setProfileName(null);
       setProfilePhone("");
+      setPhoneVerifiedAt(null);
       setIsPlatformAdmin(false);
       return;
     }
@@ -244,13 +256,40 @@ export function App() {
     apiFetch<{ data: ProfileData }>("/api/profile", token)
       .then((res) => {
         if (cancelled) return;
-        if (res.data?.full_name) {
-          setProfileName(res.data.full_name);
+        const metaPhone = (session?.user.user_metadata?.phone_e164 as string | undefined) ?? "";
+        const metaName = (session?.user.user_metadata?.full_name as string | undefined) ?? "";
+        const resolvedName = res.data?.full_name || metaName;
+        const resolvedPhone = res.data?.phone_e164 || metaPhone;
+
+        if (resolvedName) {
+          setProfileName(resolvedName);
         }
-        setProfilePhone(res.data?.phone_e164 ?? "");
+        setProfilePhone(resolvedPhone);
+        setPhoneVerifiedAt(res.data?.phone_verified_at ?? null);
         setClosureRequestedAt(res.data?.closure_requested_at ?? null);
         if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
           setLocale(res.data.preferred_lang);
+        }
+
+        // Persist signup mobile number into public.profiles automatically if missing
+        if (!res.data?.phone_e164 && metaPhone && resolvedName.length >= 2) {
+          void apiFetch("/api/profile", token, {
+            method: "PATCH",
+            body: JSON.stringify({ full_name: resolvedName, phone: metaPhone })
+          }).catch(() => {});
+        }
+
+        // Auto-open live Banglalink AppLink OTP activation modal immediately after a Banglalink signup
+        try {
+          const pendingOtpPhone = window.sessionStorage.getItem("rentready_pending_otp_phone");
+          if (pendingOtpPhone) {
+            window.sessionStorage.removeItem("rentready_pending_otp_phone");
+            if (!res.data?.phone_verified_at) {
+              setOtpModalState({ open: true, phone: pendingOtpPhone, isPostSignup: true });
+            }
+          }
+        } catch {
+          // Ignore storage restrictions
         }
       })
       .catch(() => {
@@ -1127,9 +1166,14 @@ export function App() {
             email={userEmail}
             initialName={cleanUserName}
             initialPhone={profilePhone}
+            phoneVerifiedAt={phoneVerifiedAt}
             closureRequestedAt={closureRequestedAt}
             onClose={() => setSettingsOpen(false)}
             onToast={showToast}
+            onOpenOtpVerify={(phoneToVerify) => {
+              setSettingsOpen(false);
+              setOtpModalState({ open: true, phone: phoneToVerify, isPostSignup: false });
+            }}
             onClosureRequested={(ts) => {
               setClosureRequestedAt(ts);
               setSettingsOpen(false);
@@ -1147,6 +1191,28 @@ export function App() {
                 locale === "bn"
                   ? "মালিকের নাম ও প্রোফাইল আপডেট হয়েছে!"
                   : "Owner name and profile updated!"
+              );
+            }}
+          />
+        </Suspense>
+      )}
+
+      {otpModalState.open && (
+        <Suspense fallback={null}>
+          <ApplinkOtpModal
+            open={otpModalState.open}
+            accessToken={token}
+            locale={locale}
+            initialPhone={otpModalState.phone || profilePhone}
+            isPostSignup={otpModalState.isPostSignup}
+            onClose={() => setOtpModalState((s) => ({ ...s, open: false }))}
+            onVerified={({ phoneE164, verifiedAt }) => {
+              setProfilePhone(phoneE164);
+              setPhoneVerifiedAt(verifiedAt);
+              showToast(
+                locale === "bn"
+                  ? "Banglalink AppLink OTP যাচাই ও SMS সক্রিয় হয়েছে!"
+                  : "Banglalink AppLink OTP verified & SMS activated!"
               );
             }}
           />

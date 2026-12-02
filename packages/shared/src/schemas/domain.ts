@@ -205,7 +205,8 @@ export const RequestOtpSchema = z.object({
 export const VerifyOtpSchema = z.object({
   reference_no: z.string().trim().min(3).max(120),
   otp: z.string().trim().regex(/^\d{4,8}$/, "OTP must be 4 to 8 digits"),
-  tenant_id: UuidSchema.optional()
+  tenant_id: UuidSchema.optional(),
+  phone: z.string().trim().min(10).max(20).optional()
 });
 
 export const ReceiptCodeSchema = z

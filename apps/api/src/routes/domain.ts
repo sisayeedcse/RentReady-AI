@@ -1846,11 +1846,39 @@ export function createDomainRoutes(
     }
 
     const profilePatch: Record<string, unknown> = { phone_verified_at: verifiedAt };
+    let verifiedPhoneE164: string | null = null;
+    if (parsed.data.phone) {
+      try {
+        verifiedPhoneE164 = normalizeBdPhone(parsed.data.phone);
+        profilePatch.phone_e164 = verifiedPhoneE164;
+      } catch {
+        // Keep existing phone_e164 if optional phone input is malformed
+      }
+    }
     if (res.subscriberId) profilePatch.applink_subscriber_id = res.subscriberId;
     await c.var.supabase
       .from("profiles")
       .update(profilePatch)
       .eq("id", c.var.userId);
+
+    // Best-effort Welcome SMS via Banglalink AppLink once OTP verifies account activation
+    let welcomeSmsStatus: string | null = null;
+    let welcomeSmsRequestId: string | null = null;
+    if (verifiedPhoneE164 && isBanglalinkPrefix(verifiedPhoneE164)) {
+      const welcomeRes = await dispatchRoutedSms({
+        phoneE164: verifiedPhoneE164,
+        applinkSubscriberId: res.subscriberId ?? null,
+        message:
+          "RentReady: Welcome! Your Banglalink number is verified and active for digital rent receipts & SMS alerts.",
+        env: {
+          relayUrl,
+          relaySecret,
+          allowInsecureLocalRelay: c.env.ALLOW_INSECURE_LOCAL_RELAY === "true"
+        }
+      }).catch(() => null);
+      welcomeSmsStatus = welcomeRes?.statusCode ?? null;
+      welcomeSmsRequestId = welcomeRes?.requestId ?? null;
+    }
 
     await c.var.supabase.from("audit_logs").insert({
       landlord_id: c.var.userId,
@@ -1863,6 +1891,7 @@ export function createDomainRoutes(
         provider: "applink_otp",
         status_code: res.statusCode,
         subscription_status: res.subscriptionStatus ?? null,
+        welcome_sms_status: welcomeSmsStatus,
         verified_at: verifiedAt
       }
     });
@@ -1872,7 +1901,9 @@ export function createDomainRoutes(
       status_code: res.statusCode,
       subscription_status: res.subscriptionStatus ?? null,
       subscriber_id: res.subscriberId ?? null,
-      phone_verified_at: verifiedAt
+      phone_verified_at: verifiedAt,
+      welcome_sms_status_code: welcomeSmsStatus,
+      welcome_sms_request_id: welcomeSmsRequestId
     });
   });
 

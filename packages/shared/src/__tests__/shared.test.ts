@@ -260,6 +260,8 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
 
     expect(RequestOtpSchema.safeParse({ phone: "01959979376" }).success).toBe(true);
     expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456" }).success).toBe(true);
+    expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456", phone: "01924112064" }).success).toBe(true);
+    expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456", phone: "123" }).success).toBe(false);
     expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "abc" }).success).toBe(false);
   });
 });

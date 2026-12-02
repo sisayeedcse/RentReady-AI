@@ -1,3 +1,4 @@
+import { isBanglalinkPrefix, normalizeBdPhone } from "@rentready/shared/phone";
 import {
   ArrowLeft,
   Building2,
@@ -9,6 +10,7 @@ import {
   Lock,
   Mail,
   Mic,
+  Phone,
   Send,
   ShieldCheck,
   User
@@ -51,6 +53,7 @@ export function AuthScreen({
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState("");
+  const [signupPhone, setSignupPhone] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +82,18 @@ export function AuthScreen({
     setError(null);
     setNotice(null);
 
+    let normalizedSignupPhone = "";
     if (mode === "signup") {
+      try {
+        normalizedSignupPhone = normalizeBdPhone(signupPhone.trim());
+      } catch {
+        setError(
+          locale === "bn"
+            ? "সঠিক বাংলাদেশি মোবাইল নম্বর দিন (যেমন: 019XXXXXXXX বা +88019XXXXXXXX)।"
+            : "Please enter a valid Bangladesh mobile number (e.g. 019XXXXXXXX or +88019XXXXXXXX)."
+        );
+        return;
+      }
       if (password.length < 8) {
         setError(
           locale === "bn"
@@ -115,11 +129,15 @@ export function AuthScreen({
       }
 
       if (mode === "signup") {
+        const isBlSignup = isBanglalinkPrefix(normalizedSignupPhone);
         const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
-            data: { full_name: fullName.trim() },
+            data: {
+              full_name: fullName.trim(),
+              phone_e164: normalizedSignupPhone
+            },
             emailRedirectTo: window.location.origin
           }
         });
@@ -136,11 +154,23 @@ export function AuthScreen({
           return;
         }
 
+        if (isBlSignup) {
+          try {
+            window.sessionStorage.setItem("rentready_pending_otp_phone", normalizedSignupPhone);
+          } catch {
+            // Ignore restricted storage
+          }
+        }
+
         if (data.session) {
           setNotice(
-            locale === "bn"
-              ? "অ্যাকাউন্ট তৈরি হয়েছে! আপনাকে ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে..."
-              : "Account created! Signing you into your dashboard..."
+            isBlSignup
+              ? locale === "bn"
+                ? "অ্যাকাউন্ট তৈরি হয়েছে! Banglalink AppLink OTP যাচাইয়ের জন্য নিয়ে যাওয়া হচ্ছে..."
+                : "Account created! Opening Banglalink AppLink OTP activation..."
+              : locale === "bn"
+                ? "অ্যাকাউন্ট তৈরি হয়েছে! আপনাকে ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে..."
+                : "Account created! Signing you into your dashboard..."
           );
         } else {
           setNotice(
@@ -366,21 +396,64 @@ export function AuthScreen({
                 )}
 
                 {mode === "signup" && (
-                  <Field id="auth-full-name" label={t(locale, "fullName")} required>
-                    <Input
-                      id="auth-full-name"
-                      type="text"
+                  <>
+                    <Field id="auth-full-name" label={t(locale, "fullName")} required>
+                      <Input
+                        id="auth-full-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        maxLength={120}
+                        value={fullName}
+                        onChange={(e) => setFullName(e.target.value)}
+                        placeholder={
+                          locale === "bn" ? "যেমন: মোঃ কামাল হোসেন" : "e.g. Md. Kamal Hossain"
+                        }
+                        leftIcon={<User className="h-4 w-4" />}
+                      />
+                    </Field>
+
+                    <Field
+                      id="auth-signup-phone"
+                      label={locale === "bn" ? "মোবাইল নম্বর (বাংলাদেশ)" : "Mobile Number (Bangladesh)"}
                       required
-                      autoComplete="name"
-                      maxLength={120}
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder={
-                        locale === "bn" ? "যেমন: মোঃ কামাল হোসেন" : "e.g. Md. Kamal Hossain"
-                      }
-                      leftIcon={<User className="h-4 w-4" />}
-                    />
-                  </Field>
+                      hint={(() => {
+                        if (!signupPhone.trim()) {
+                          return locale === "bn"
+                            ? "019 বা 014 বাংলালিংক নম্বরে সরাসরি AppLink OTP দিয়ে SMS সক্রিয় হবে।"
+                            : "019 or 014 Banglalink numbers activate instantly via live AppLink OTP.";
+                        }
+                        try {
+                          const e164 = normalizeBdPhone(signupPhone.trim());
+                          if (isBanglalinkPrefix(e164)) {
+                            return locale === "bn"
+                              ? "✓ বাংলালিংক নম্বর শনাক্ত — অ্যাকাউন্ট খোলার সাথে সাথে AppLink OTP পাঠানো যাবে।"
+                              : "✓ Banglalink detected — live AppLink OTP activation will trigger after signup.";
+                          }
+                          return locale === "bn"
+                            ? "অন্য অপারেটরের নম্বর — অ্যাকাউন্ট সরাসরি চালু হবে (WhatsApp/কপি প্রস্তুত)।"
+                            : "Non-Banglalink number — account activates immediately (WhatsApp/Copy ready).";
+                        } catch {
+                          return locale === "bn"
+                            ? "সঠিক ফরম্যাট: 019XXXXXXXX অথবা +88019XXXXXXXX"
+                            : "Expected format: 019XXXXXXXX or +88019XXXXXXXX";
+                        }
+                      })()}
+                    >
+                      <Input
+                        id="auth-signup-phone"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        maxLength={20}
+                        value={signupPhone}
+                        onChange={(e) => setSignupPhone(e.target.value)}
+                        placeholder="019XXXXXXXX"
+                        className="tabular-nums font-mono"
+                        leftIcon={<Phone className="h-4 w-4" />}
+                      />
+                    </Field>
+                  </>
                 )}
 
                 <Field id="auth-email" label={t(locale, "email")} required>
