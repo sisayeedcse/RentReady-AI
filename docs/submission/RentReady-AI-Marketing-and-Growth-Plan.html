@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RentReady AI — Marketing, Marketplace &amp; Go-To-Market Plan (6 Pages)</title>
+    <style>
+      @page {
+        size: A4;
+        margin: 0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 0;
+        background: #e2e8f0;
+        color: #0f172a;
+        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+        line-height: 1.45;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .page {
+        width: 210mm;
+        height: 297mm;
+        margin: 10mm auto;
+        background: #ffffff;
+        padding: 15mm 16.5mm 14mm 16.5mm;
+        position: relative;
+        overflow: hidden;
+        box-shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+        page-break-after: always;
+        break-after: page;
+      }
+      .page:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      @media print {
+        body {
+          background: #ffffff;
+        }
+        .page {
+          margin: 0;
+          box-shadow: none;
+        }
+      }
+      .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid #059669;
+        padding-bottom: 5.5px;
+        margin-bottom: 12px;
+        font-size: 9.5px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #047857;
+      }
+      .page-footer {
+        position: absolute;
+        bottom: 9.5mm;
+        left: 16.5mm;
+        right: 16.5mm;
+        display: flex;
+        justify-content: space-between;
+        font-size: 9px;
+        color: #64748b;
+        border-top: 1px solid #e2e8f0;
+        padding-top: 5.5px;
+      }
+      .hero {
+        background: linear-gradient(135deg, #064e3b 0%, #046c4e 55%, #0f766e 100%);
+        color: #ffffff;
+        border-radius: 14px;
+        padding: 20px 22px;
+        margin-bottom: 14px;
+      }
+      .hero h1 {
+        margin: 0 0 6px 0;
+        font-size: 27px;
+        line-height: 1.15;
+        color: #ffffff;
+      }
+      .hero p {
+        margin: 0;
+        color: #d1fae5;
+        font-size: 11.8px;
+      }
+      h2 {
+        font-size: 17px;
+        margin: 0 0 8px 0;
+        color: #064e3b;
+      }
+      h3 {
+        font-size: 11.4px;
+        margin: 11px 0 5px 0;
+        color: #0f172a;
+        text-transform: uppercase;
+        letter-spacing: 0.045em;
+      }
+      p {
+        margin: 0 0 7.5px 0;
+        font-size: 10.9px;
+        color: #334155;
+      }
+      ul,
+      ol {
+        margin: 0 0 8px 0;
+        padding-left: 17px;
+        font-size: 10.6px;
+        color: #334155;
+      }
+      li {
+        margin-bottom: 3.5px;
+      }
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .grid-3 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 9px;
+        margin-bottom: 10px;
+      }
+      .card {
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .card-accent {
+        border: 1.5px solid #10b981;
+        background: #ecfdf5;
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .card-amber {
+        border: 1.5px solid #f59e0b;
+        background: #fffbeb;
+        border-radius: 10px;
+        padding: 10px 12px;
+      }
+      .kpi-num {
+        font-size: 19px;
+        font-weight: 800;
+        color: #047857;
+        margin: 0;
+        line-height: 1.15;
+      }
+      .kpi-label {
+        font-size: 9.4px;
+        font-weight: 600;
+        color: #475569;
+        margin: 3px 0 0 0;
+      }
+      .pill {
+        display: inline-block;
+        background: #ecfdf5;
+        color: #047857;
+        border: 1px solid #a7f3d0;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font-size: 9.5px;
+        font-weight: 700;
+        margin-right: 5px;
+        margin-bottom: 6px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 10px;
+        margin: 6px 0 10px 0;
+      }
+      th {
+        background: #0f172a;
+        color: #ffffff;
+        text-align: left;
+        padding: 5.5px 7.5px;
+        font-weight: 600;
+      }
+      td {
+        border-bottom: 1px solid #e2e8f0;
+        padding: 5.2px 7.5px;
+        vertical-align: top;
+      }
+      tr:nth-child(even) td {
+        background: #f8fafc;
+      }
+      code {
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 9.3px;
+        background: #f1f5f9;
+        padding: 1px 4px;
+        border-radius: 4px;
+        color: #0f172a;
+      }
+      .flywheel {
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 10px;
+        padding: 10px 13px;
+        font-family: Consolas, "Courier New", monospace;
+        font-size: 9.4px;
+        line-height: 1.5;
+        margin: 6px 0 10px 0;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ==================== PAGE 1 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 1 of 6</span>
+      </div>
+
+      <div class="hero">
+        <div
+          style="
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #a7f3d0;
+            margin-bottom: 6px;
+          "
+        >
+          AppQuest 2.0 • Team: The Nerds • Commercial Growth &amp; Ecosystem Strategy
+        </div>
+        <h1>RentReady AI + Connected Marketplace</h1>
+        <p>
+          Turning a Bangla Voice Landlord Ledger into Bangladesh's First Broker-Free, NID-Verified
+          Rental Ecosystem for Families, University Students &amp; Small Building Owners
+        </p>
+      </div>
+
+      <div>
+        <span class="pill">0% Broker Commission</span>
+        <span class="pill">Live Connected Marketplace (/explore)</span>
+        <span class="pill">Dual Revenue: SaaS + Featured Boosts</span>
+        <span class="pill">Campus-Corridor Wedge Strategy</span>
+      </div>
+
+      <h2>1. Executive Positioning: Why Combine SaaS + Marketplace?</h2>
+      <p>
+        Standalone rent-tracking apps in Bangladesh face slow organic adoption because small
+        landlords hesitate to pay for software when their flats are already full. Conversely,
+        traditional classified sites (Bikroy, Facebook To-Let groups) suffer from
+        <strong>fake broker listings, stale "already rented" flats, and zero owner
+        verification</strong>.
+      </p>
+      <p>
+        <strong>RentReady AI solves both sides with one connected flywheel:</strong> landlords join
+        free to publish verified vacancies and fill empty flats fast (saving ৳12,000–৳25,000/month
+        in lost rent), then stay inside RentReady AI for Bangla voice rent collection, tamper-proof
+        QR receipts, and live Banglalink AppLink SMS.
+      </p>
+
+      <div class="flywheel">1. Verified Landlord lists vacant flat / student seat (1-tap inside RentReady AI)
+   └─► 2. Listing goes live on RentReady Marketplace (/explore) with NID + Phone Verified badges
+         └─► 3. Family or University Student searches via "Near Me" GPS / Bangla Voice / TTS
+               └─► 4. Direct Visit/Lease Request lands in Landlord Inbox (0% broker fee!)
+                     └─► 5. Landlord taps "Approve &amp; Lease" ─► Flat auto-delists (zero ghost ads)
+                           └─► 6. Monthly billing, Bangla voice payments &amp; AppLink SMS start automatically</div>
+
+      <div class="grid-3">
+        <div class="card-accent">
+          <p class="kpi-num">0%</p>
+          <p class="kpi-label">Broker Commission for Families &amp; University Students</p>
+        </div>
+        <div class="card-accent">
+          <p class="kpi-num">৳199–৳999</p>
+          <p class="kpi-label">High-Intent Pay-Per-Vacancy Marketplace Boost Add-Ons</p>
+        </div>
+        <div class="card-accent">
+          <p class="kpi-num">100%</p>
+          <p class="kpi-label">Real-Time Vacancy Sync Straight From the Ledger</p>
+        </div>
+      </div>
+
+      <h3>Live Ecosystem URLs (Deployed Today at $0/Month)</h3>
+      <div class="card">
+        <p style="margin-bottom: 3px">
+          <strong>Landlord SaaS &amp; Easy Mode PWA:</strong>
+          <code>https://rentready-ai.thenerds.workers.dev</code>
+        </p>
+        <p style="margin-bottom: 3px">
+          <strong>Public Connected Marketplace (Zero Login):</strong>
+          <code>https://rentready-ai.thenerds.workers.dev/explore</code> (and <code>/marketplace</code>)
+        </p>
+        <p style="margin-bottom: 0">
+          <strong>Phase 2 Dedicated SEO Domain Architecture:</strong>
+          <code>marketplace.rentready.app</code> (Cloudflare Pages) + <code>app.rentready.app</code>
+          sharing one Supabase DB &amp; API
+        </p>
+      </div>
+
+      <div class="page-footer">
+        <span>RentReady AI — Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 1 of 6</span>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 2 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • Target Audiences &amp; Non-Tech UX</span>
+        <span>Page 2 of 6</span>
+      </div>
+
+      <h2>2. Broad Multi-Segment Audience &amp; Personas</h2>
+      <p>
+        Following AppLink mentor feedback to expand beyond single-persona landlords, RentReady AI
+        serves <strong>four high-frequency urban segments across Bangladesh</strong> using one
+        unified, zero-jargon bilingual interface:
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-top: 0">A. Small Building Owners (3–20 Flats)</h3>
+          <ul style="margin-bottom: 0">
+            <li><strong>Pain:</strong> Partial bKash payments, utility splits, empty-flat revenue loss.</li>
+            <li><strong>Hook:</strong> Free verified listing to fill vacancies + 1-time 30-day Pro trial.</li>
+            <li><strong>Retention:</strong> Bangla voice copilot, monthly PDF reports, AppLink SMS.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 style="margin-top: 0">B. Senior / Non-Tech Landlords (Aged 45–70)</h3>
+          <ul style="margin-bottom: 0">
+            <li><strong>Pain:</strong> English ERP apps feel intimidating; abandon after 1 week.</li>
+            <li><strong>Hook:</strong> <strong>Easy Mode (সহজ মোড)</strong> — 4 giant Bangla tiles,
+              <strong>Large Text (A+)</strong>, Dark/Light contrast &amp; Bangla audio summaries.</li>
+            <li><strong>Retention:</strong> 1-tap Quick-Collect + auto SMS receipts to tenants.</li>
+          </ul>
+        </div>
+        <div class="card-accent">
+          <h3 style="margin-top: 0">C. University Students (Dorm / Mess / Seat)</h3>
+          <ul style="margin-bottom: 0">
+            <li><strong>Pain:</strong> Semester rush around NSU, IUB, AIUB, BRAC, DIU, DU, BUET; broker scams &amp; unsafe rooms.</li>
+            <li><strong>Hook:</strong> 1-tap university corridor chips, <code>Under ৳5,000</code> seat filter,
+              <code>Female-Only</code> &amp; <code>Meals Included</code> tags, NID-verified owners.</li>
+            <li><strong>Growth:</strong> High semester churn drives constant organic student traffic.</li>
+          </ul>
+        </div>
+        <div class="card-accent">
+          <h3 style="margin-top: 0">D. Urban Families &amp; Non-Tech Renters</h3>
+          <ul style="margin-bottom: 0">
+            <li><strong>Pain:</strong> Walking street-to-street reading paper To-Let posters; fake agent calls.</li>
+            <li><strong>Hook:</strong> Zero login wall, <strong>"Find Near Me" GPS</strong>, Bangla
+              <strong>Voice Search</strong>, <strong>1-tap Bangla TTS readout (শুনুন)</strong>, and
+              1-tap WhatsApp sharing with family members.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Designed Explicitly for Non-Tech &amp; First-Time Smartphone Users</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Common Barrier for Everyday Users</th>
+            <th>RentReady Marketplace Accessibility Solution (Live Today)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>"I don't want to create an account just to browse."</strong></td>
+            <td><strong>Zero Login Wall:</strong> Browse, filter, listen, and share freely; only enter Name + Mobile to request a visit.</td>
+          </tr>
+          <tr>
+            <td><strong>"Typing English area spellings is hard."</strong></td>
+            <td><strong>1-Tap Area &amp; University Chips + "Find Near Me" GPS:</strong> Tap Mirpur, Bashundhara (NSU/IUB), Dhanmondi, or GPS distance sort.</td>
+          </tr>
+          <tr>
+            <td><strong>"Small fonts &amp; dense text are hard to read."</strong></td>
+            <td><strong>Bangla Voice Search + 1-Tap TTS Readout (শুনুন) + Large Text (A+) + Dark/Light Mode:</strong> Hear rent, beds, area &amp; NID badge read aloud in Bangla.</td>
+          </tr>
+          <tr>
+            <td><strong>"How do I know the owner is real and not a broker?"</strong></td>
+            <td><strong>Live Ledger Sync + PDPA-Safe NID Badge + Phone Verified Badge:</strong> Only active vacant units owned by real accounts appear.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="page-footer">
+        <span>RentReady AI — Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 2 of 6</span>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 3 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • Hyper-Local Go-To-Market Wedge</span>
+        <span>Page 3 of 6</span>
+      </div>
+
+      <h2>3. Beating the Cold-Start Trap: The Campus-Corridor Wedge</h2>
+      <p>
+        Most rental marketplaces fail because they advertise nationwide on Day 1 and show users
+        empty search results. RentReady AI launches <strong>hyper-locally — one high-density
+        university &amp; family corridor at a time</strong> — guaranteeing real inventory before
+        spending a single taka on ads.
+      </p>
+
+      <h3>Phase-by-Phase Geographic Expansion (Dhaka First)</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Wave</th>
+            <th>Target Corridor (2 km Radius)</th>
+            <th>Why This Zone Wins First</th>
+            <th>Supply Target Before Ads</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Wave 1</strong><br />(Dec 2026 – Jan 2027)</td>
+            <td><strong>Pilot Corridor:</strong> Dhanmondi / Mohammadpur (DIU, UIU, UAP) OR Bashundhara R/A (NSU, IUB, AIUB)</td>
+            <td>Massive mix of 4–12 flat family buildings AND student messes/hostels; team has direct university &amp; family access.</td>
+            <td><strong>15–25 Landlords &amp; Mess Managers</strong> (40+ live flats/seats)</td>
+          </tr>
+          <tr>
+            <td><strong>Wave 2</strong><br />(Feb – Mar 2027)</td>
+            <td><strong>Badda / Aftabnagar</strong> (BRAC, EWU) + <strong>Mirpur 10–12</strong></td>
+            <td>High concentration of mid-budget family flats (৳10k–18k) and job-holder bachelor apartments.</td>
+            <td><strong>50+ Landlords</strong> (150+ units managed on RentReady)</td>
+          </tr>
+          <tr>
+            <td><strong>Wave 3</strong><br />(Apr – May 2027)</td>
+            <td><strong>Uttara Sector 3–13</strong> + <strong>Azimpur / Lalbagh</strong> (DU, BUET)</td>
+            <td>High-LTV multi-building owners in Uttara + high-volume student seat demand near DU/BUET.</td>
+            <td><strong>120+ Landlords</strong> (1,000+ units across Dhaka)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Supply-First Playbook (Zero-Cost Acquisition for First 25 Landlords)</h3>
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-top: 0">1. "Free To-Let Replacement" Field Onboarding</h3>
+          <p style="margin-bottom: 0">
+            Team members walk 2 km around the pilot campus, spot physical paper <em>"To-Let"</em>
+            signs on building gates, and offer landlords: <em>"We will list your flat free to
+            verified campus students &amp; families with zero broker fee AND set up your 1-tap
+            Bangla rent book in 3 minutes."</em>
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top: 0">2. Campus QR Posters &amp; Student Communities</h3>
+          <p style="margin-bottom: 0">
+            Once 25+ verified seats &amp; flats are live in the corridor, post QR flyers on campus
+            noticeboards, student Facebook groups, and admission-season Discord/WhatsApp channels:
+            <em>"Scan to find NID-verified flats &amp; student seats near campus — 0% broker fee."</em>
+          </p>
+        </div>
+      </div>
+
+      <div class="card-amber">
+        <h3 style="margin-top: 0">Why Competitors Cannot Easily Copy This Loop</h3>
+        <p style="margin-bottom: 0">
+          Classified platforms (Bikroy/Facebook) make money from <em>brokers posting hundreds of
+          ads</em> — banning brokers would destroy their revenue. RentReady AI makes money from
+          <strong>direct building owners</strong> (SaaS + Featured Boosts), so eliminating brokers
+          strengthens both our brand trust and our retention.
+        </p>
+      </div>
+
+      <div class="page-footer">
+        <span>RentReady AI — Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 3 of 6</span>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 4 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • Dual Revenue Model &amp; Unit Economics</span>
+        <span>Page 4 of 6</span>
+      </div>
+
+      <h2>4. Dual Monetization: Recurring SaaS + High-Margin Boosts</h2>
+      <p>
+        Combining recurring <strong>30-day landlord subscriptions</strong> with
+        <strong>pay-per-vacancy Marketplace Boosts</strong> monetizes landlords at both moments of
+        maximum pain: <em>collecting rent every month</em> AND <em>filling an empty flat fast</em>.
+        All prices are server-enforced in PostgreSQL (<code>BIGINT *_paisa</code>) and verified via
+        bKash/Nagad TrxID in Admin Ops.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Product / Tier</th>
+            <th>Price (BDT)</th>
+            <th>Target Customer</th>
+            <th>Core Value Delivered</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Free Starter</strong></td>
+            <td><strong>৳0 / forever</strong></td>
+            <td>1–2 flats</td>
+            <td>Full ledger, Easy Mode, QR receipts, <strong>1-time 30-day Pro Trial</strong>, free basic Marketplace listing</td>
+          </tr>
+          <tr>
+            <td><strong>Landlord Pro</strong></td>
+            <td><strong>৳350 / 30 days</strong></td>
+            <td>3–25 flats</td>
+            <td>30-day tracked cycle, unlimited Bangla voice AI, monthly PDF/CSV reports, deposits, TrxID recon</td>
+          </tr>
+          <tr>
+            <td><strong>Student Dorm / Mess Pro</strong></td>
+            <td><strong>৳799 / 30 days</strong></td>
+            <td>Hostels &amp; student messes</td>
+            <td>Room &amp; seat tracking, semester move-in/out bursts, guardian AppLink SMS payment receipts</td>
+          </tr>
+          <tr>
+            <td><strong>Multi-Building / NRB</strong></td>
+            <td><strong>৳1,200 / 30 days</strong></td>
+            <td>26+ flats / NRB owners</td>
+            <td>Unlimited units, annual tax packs, caretaker audit trail, remote oversight dashboard</td>
+          </tr>
+          <tr>
+            <td><strong>Featured Boost (7d / 30d)</strong></td>
+            <td><strong>৳199 (7d) • ৳499 (30d)</strong></td>
+            <td>Any landlord with vacancy</td>
+            <td>Pinned to top of <code>/explore</code> area search + gold <strong>Featured Verified</strong> badge</td>
+          </tr>
+          <tr>
+            <td><strong>Managed Promo Pack</strong></td>
+            <td><strong>৳999 / 30 days</strong></td>
+            <td>Urgent / NRB vacancies</td>
+            <td>30-day Featured Pin + auto-designed Bangla poster + 3 km Facebook/IG local radius boost</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>Projected 6-Month Revenue &amp; Break-Even Model (Conservative 100-Landlord Cohort)</h3>
+      <div class="grid-3">
+        <div class="card">
+          <p class="kpi-num">৳61–98</p>
+          <p class="kpi-label">Est. Monthly Infra + Gemini AI + SMS COGS per Active Landlord</p>
+        </div>
+        <div class="card-accent">
+          <p class="kpi-num">৳24,500+/mo</p>
+          <p class="kpi-label">Est. MRR at 100 Landlords (35 Pro + 5 Multi + 20 Boosts/mo)</p>
+        </div>
+        <div class="card-accent">
+          <p class="kpi-num">~72–76%</p>
+          <p class="kpi-label">Blended Gross Margin (Infrastructure Covered by Month 4)</p>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Revenue Line (Month 6 Conservative Target)</th>
+            <th>Volume</th>
+            <th>Unit Price</th>
+            <th>Monthly Revenue</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Landlord Pro Subscriptions (30-day cycle)</td>
+            <td>35 paying landlords</td>
+            <td>৳350</td>
+            <td><strong>৳12,250</strong></td>
+          </tr>
+          <tr>
+            <td>Dorm / Multi-Building Subscriptions</td>
+            <td>5 paying buildings</td>
+            <td>৳1,000 avg</td>
+            <td><strong>৳5,000</strong></td>
+          </tr>
+          <tr>
+            <td>Marketplace Featured Boosts (7d / 30d)</td>
+            <td>18 boosts / month</td>
+            <td>৳300 avg</td>
+            <td><strong>৳5,400</strong></td>
+          </tr>
+          <tr>
+            <td>Managed Local Promo Packs (net margin after ad spend)</td>
+            <td>5 packs / month</td>
+            <td>৳400 net</td>
+            <td><strong>৳2,000</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Total Month-6 Conservative Net Revenue vs. ~৳8,500 Infra COGS</strong></td>
+            <td><strong>100 active landlords</strong></td>
+            <td>—</td>
+            <td><strong>৳24,650 / mo (Profitable)</strong></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="page-footer">
+        <span>RentReady AI — Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 4 of 6</span>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 5 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • Viral Distribution &amp; Telco Trust Loops</span>
+        <span>Page 5 of 6</span>
+      </div>
+
+      <h2>5. Built-In Organic &amp; Viral Growth Channels</h2>
+      <p>
+        Paid Facebook ads alone are expensive in Bangladesh if retention is weak. RentReady AI
+        embeds <strong>four low-CAC organic growth loops</strong> directly inside everyday product
+        actions:
+      </p>
+
+      <div class="grid-2">
+        <div class="card-accent">
+          <h3 style="margin-top: 0">1. Tamper-Proof QR Receipt Viral Loop</h3>
+          <p style="margin-bottom: 0">
+            Every month, landlords send tenants bilingual QR rent receipts
+            (<code>/verify/RR-YYYYMM-XXXXXX</code>) and Banglalink AppLink SMS confirmations.
+            Tenants see the professional RentReady brand—and when they move or recommend an app to
+            their next landlord or family, RentReady is top-of-mind at <strong>৳0 CAC</strong>.
+          </p>
+        </div>
+        <div class="card-accent">
+          <h3 style="margin-top: 0">2. 1-Tap WhatsApp Family &amp; Roommate Sharing</h3>
+          <p style="margin-bottom: 0">
+            In Bangladesh, students pick messes with 2–3 roommates and families consult spouses and
+            parents before visiting a flat. Every Marketplace card includes a <strong>1-tap
+            WhatsApp Share</strong> button spreading verified <code>/explore</code> links inside
+            family &amp; university group chats organically.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top: 0">3. 30-Second Bangla Reels &amp; TikTok Demos</h3>
+          <p style="margin-bottom: 0">
+            Short-form Bangla videos targeting Dhaka &amp; Chattogram homeowners aged 35–65:
+            <em>"খাতা বাদ দিন — মুখে বাংলায় বলুন, রশিদ ও SMS অটোমেটিক চলে যাবে!"</em> paired with
+            student-targeted reels showing <em>"০% দালাল কমিশনে ক্যাম্পাসের পাশে যাচাইকৃত সিট"</em>.
+          </p>
+        </div>
+        <div class="card">
+          <h3 style="margin-top: 0">4. Campus Ambassadors &amp; Flat Malik Samity</h3>
+          <p style="margin-bottom: 0">
+            Partner with university clubs (1 ambassador per campus corridor earning ৳100 per
+            verified mess/landlord onboarded) and residential <em>Flat Malik Samity</em> welfare
+            committees offering <strong>1-month-free Pro referral credits</strong> for every fellow
+            building owner invited.
+          </p>
+        </div>
+      </div>
+
+      <h3>Banglalink AppLink Strategic Telco Synergy</h3>
+      <div class="card-amber">
+        <p style="margin-bottom: 4px">
+          <strong>Why Banglalink AppLink Is a Growth Multiplier (Not Just an API):</strong>
+        </p>
+        <ul style="margin-bottom: 0">
+          <li>
+            <strong>Instant Credibility for Non-Tech Users:</strong> Elderly landlords and student
+            parents trust an official SMS receipt delivered directly to their phone far more than
+            an unfamiliar web dashboard.
+          </li>
+          <li>
+            <strong>AppLink Co-Marketing Potential:</strong> As an AppQuest 2.0 finalist running
+            live unmasked <code>S1000</code> SMS &amp; OTP on <code>APP_019181</code>, RentReady AI
+            can cross-promote to Banglalink's youth/university subscriber base during peak semester
+            admission months (January, May, September).
+          </li>
+          <li>
+            <strong>High Recurring Telco Volume:</strong> Every 100 landlords (~1,000 flats)
+            generates ~1,200–2,000 monthly SMS/OTP events (receipts, overdue reminders, lease alerts,
+            signup OTPs)—creating win-win recurring revenue for both RentReady AI and AppLink.
+          </li>
+        </ul>
+      </div>
+
+      <div class="page-footer">
+        <span>RentReady AI — Marketing &amp; Go-To-Market Plan</span>
+        <span>Page 5 of 6</span>
+      </div>
+    </section>
+
+    <!-- ==================== PAGE 6 ==================== -->
+    <section class="page">
+      <div class="page-header">
+        <span>RentReady AI • 6-Month Roadmap &amp; Phase 2 Architecture</span>
+        <span>Page 6 of 6</span>
+      </div>
+
+      <h2>6. 6-Month Execution Roadmap &amp; Phase 2 Scale Plan</h2>
+      <p>
+        Today's modular monolith runs end-to-end at <strong>$0/month</strong> with 11 SQL
+        migrations, 25/25 RLS tables, 108/108 passing Vitest tests, nightly automated backups, and
+        live unmasked AppLink <code>S1000</code> delivery. Below is the disciplined execution
+        roadmap from pilot to commercial scale:
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Timeline</th>
+            <th>Product &amp; Infra Milestones</th>
+            <th>Marketing &amp; Sales Targets</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Month 1</strong><br />(Dec 2026)</td>
+            <td>
+              Complete AppQuest 2.0 submission; promote <code>APP_019181</code> to Active Production;
+              attach custom SMTP (Resend/Gmail); onboard <strong>5–10 Dhaka pilot landlords</strong>.
+            </td>
+            <td>
+              Validate Month-1 voice accuracy, Easy Mode adoption by 50+ yr owners, and 20+ live
+              listings on <code>/explore</code>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Months 2–3</strong><br />(Jan – Feb 2027)</td>
+            <td>
+              <strong>Launch Phase 2 Dedicated Domain:</strong> Mount <code>marketplace.rentready.app</code>
+              on Cloudflare Pages (same monorepo &amp; DB) for Google SEO + OpenGraph previews; add
+              WebP listing photo galleries &amp; OpenStreetMap pin map; migrate relay to $5/mo static-IP VPS.
+            </td>
+            <td>
+              Execute <strong>Wave 1 Campus Corridor</strong> (25 landlords/messes, 150+ student &amp;
+              family lease inquiries, first 10 paid Featured Boosts).
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Months 4–5</strong><br />(Mar – Apr 2027)</td>
+            <td>
+              Upgrade to Supabase Pro (PITR backups); enable BTRC multi-operator SMS aggregator
+              (GP/Robi/Airtel alongside AppLink); ship automated bKash/Nagad checkout &amp; Caretaker RBAC.
+            </td>
+            <td>
+              Expand to <strong>Wave 2 (Mirpur + Badda/Aftabnagar)</strong>; launch 30s Bangla Reels;
+              reach <strong>60+ active landlords &amp; 20 paying subscribers</strong>.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Month 6</strong><br />(May 2027)</td>
+            <td>
+              Launch dedicated Student Dorm Seat-Level Billing module (rent + meal split + guardian
+              SMS) and automated Landlord Tax Certificate PDFs.
+            </td>
+            <td>
+              Hit <strong>100+ active landlords (1,000+ units)</strong>, <strong>35+ Pro / 5+ Multi
+              subscribers</strong>, 20+ monthly Boosts → <strong>৳24,650+ MRR (Cash-Flow Positive)</strong>.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>North-Star KPIs Tracked Weekly in Platform Ops Admin Panel</h3>
+      <div class="grid-3">
+        <div class="card">
+          <p class="kpi-num">&ge; 75%</p>
+          <p class="kpi-label">Month-2 Landlord Retention (2+ rent cycles logged)</p>
+        </div>
+        <div class="card">
+          <p class="kpi-num">&le; 14 Days</p>
+          <p class="kpi-label">Average Time-to-Lease on Boosted Verified Listings</p>
+        </div>
+        <div class="card">
+          <p class="kpi-num">&ge; 98%</p>
+          <p class="kpi-label">Banglalink AppLink S1000 Receipt &amp; OTP Delivery Rate</p>
+        </div>
+      </div>
+
+      <div class="card-accent">
+        <h3 style="margin-top: 0">Summary: Why RentReady AI Wins Both AppQuest 2.0 &amp; the Real Market</h3>
+        <p style="margin-bottom: 0">
+          By uniting <strong>inclusive Bangla Voice + Senior Easy Mode SaaS</strong> with a
+          <strong>Broker-Free, NID-Verified Family &amp; Student Marketplace</strong> over one
+          bank-grade PostgreSQL ledger and live Banglalink AppLink telco loop, RentReady AI solves
+          an urgent real-world Bangladesh problem with <strong>clear unit economics, built-in viral
+          distribution, and live production proof today</strong>.
+        </p>
+      </div>
+
+      <div class="page-footer">
+        <span>RentReady AI — Team: The Nerds • AppQuest 2.0</span>
+        <span>Page 6 of 6</span>
+      </div>
+    </section>
+  </body>
+</html>

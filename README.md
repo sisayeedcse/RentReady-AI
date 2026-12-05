@@ -2,9 +2,9 @@
 
 **Team:** The Nerds (4 members — Inter-University Track)  
 **Theme / Category:** Theme 4 — Frontier Technologies & Resilient Systems / Category 11: Agentic AI & Autonomous Systems (SDG 8, 9)  
-**Live Production URL:** `https://rentready-ai.thenerds.workers.dev` *(Public Flat Discovery: `/explore`)*  
+**Live Production URL:** `https://rentready-ai.thenerds.workers.dev` *(Connected Marketplace: `/explore` & `/marketplace`)*  
 **Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com` *(v0.3.2 • outbound via Fixie Static IPv4: `52.87.82.133`, `52.5.155.132`)*  
-**Status:** Pilot-Production Ready (\$0/mo Full Stack) • **106/106 Automated Vitest Tests Passing** • **0 Production Audit Vulnerabilities** • **Live Unmasked AppLink `S1000` Verified (SMS + OTP)**
+**Status:** Pilot-Production Ready (\$0/mo Full Stack) • **108/108 Automated Vitest Tests Passing** • **0 Security Audit Vulnerabilities** • **Live Unmasked AppLink `S1000` Verified (SMS + OTP)**
 
 ---
 
@@ -14,9 +14,9 @@
 
 - **Two-Speed Accessible UX (`সহজ মোড` Easy Mode + Pro Mode + Dark/Light Mode + Large Text `A+` + Installable Android PWA):**
   - **Senior-Friendly Easy Mode (`সহজ মোড`):** Built specifically for older or non-tech-savvy landlords (aged 45–70) with 4 oversized Bangla action tiles, **1-Tap Quick-Collect**, **Large Text (`A+`)**, **Dark/Light Mode**, and **Bangla TTS spoken monthly summary readout**—backed by the exact same immutable ledger and wrapped in a bilingual React crash-recovery `ErrorBoundary`.
-  - **Accessible Public Vacant Flat Discovery (`/explore`) & Lease Request Inbox:** Landlords can mark vacant flats as publicly listed (`List as Available`); prospective tenants browse `/explore` with **built-in Bangla/English Web Speech TTS voice readout** on every flat card and submit lease requests directly into the landlord's **Approve & Lease / Decline** inbox.
+  - **Connected Non-Tech Rental Marketplace (`/explore` & `/marketplace`) + Featured Boost Monetization:** Connects families, university students (dorms/messes/seats), and bachelors directly to NID-verified landlords with **0% broker commission**, visual category tiles, **"Near Me" GPS distance sorting** (zero-float `lat_e6`/`lng_e6`), 1-tap Dhaka area/university chips, budget presets, **Bangla Voice Search + Bangla TTS readout (`শুনুন`)**, WhatsApp sharing, server-priced **Featured Boosts (`৳199/7d`, `৳499/30d`, `৳999 Promo Pack`)**, and 1-click **Approve & Lease** into the landlord ledger.
   - **Installable PWA:** Web manifest (`manifest.webmanifest`), crisp `192x192` / `512x512` PNG + maskable SVG icons, safe static-shell Service Worker (`sw.js` — never caches `/api/*` financial data), and live offline indicator.
-- **Deterministic Financial Ledger, PDPA-Safe NID Verification & Pilot Subscription Billing (PostgreSQL):** Integer minor units (`BIGINT *_paisa`, zero floats), full & partial FIFO payment allocations, utility/service charge adjustments (`PATCH /api/obligations/:id/utility`), **Security Deposits lifecycle (`GET/POST/PATCH /api/deposits`)**, immutable payment reversals & expense soft-voiding (`PATCH /api/expenses/:id/void`), DB-computed outstanding balances (`security_invoker` views), **Automated 1st-of-Month Dhaka Rent Bill Generation** + 6-hour anti-pause DB heartbeat (`ping_db_health`) via Cloudflare Cron, **PDPA-Safe Salted SHA-256 NID Verification** (for landlords & tenants — zero raw NID numbers or photos stored), **Free Plan 2-Flat Cap + One-Time 30-Day Free Pro Trial + Super-Admin Verified 30-Day Paid Renewal Queue (`subscription_payment_requests`)**, composite cross-tenant foreign keys (**10 sequential SQL migrations**), **100% RLS isolation across all 24 tables**, and append-only audit trails.
+- **Deterministic Financial Ledger, PDPA-Safe NID Verification & Pilot Subscription Billing (PostgreSQL):** Integer minor units (`BIGINT *_paisa`, zero floats), full & partial FIFO payment allocations, utility/service charge adjustments (`PATCH /api/obligations/:id/utility`), **Security Deposits lifecycle (`GET/POST/PATCH /api/deposits`)**, immutable payment reversals & expense soft-voiding (`PATCH /api/expenses/:id/void`), DB-computed outstanding balances (`security_invoker` views), **Automated 1st-of-Month Dhaka Rent Bill Generation** + 6-hour anti-pause DB heartbeat (`ping_db_health`) via Cloudflare Cron, **PDPA-Safe Salted SHA-256 NID Verification** (for landlords & tenants — zero raw NID numbers or photos stored), **Free Plan 2-Flat Cap + One-Time 30-Day Free Pro Trial + Super-Admin Verified 30-Day Paid Renewal Queue (`subscription_payment_requests`)**, composite cross-tenant foreign keys (**11 sequential SQL migrations**), **100% RLS isolation across all 25 tables**, and append-only audit trails.
 - **Tamper-Proof QR Digital Receipts & Payment Reconciliation:** Downloadable/printable bilingual rent receipts (`RR-YYYYMM-XXXXXX`) embedding a scannable SVG QR code (`uqr`) linking to public zero-PII ledger verification (`/verify/:code` → `GET /api/receipts/verify/:code` → `verify_receipt_public` RPC), showing reversal status if modified; 1-click **AppLink SMS** and **WhatsApp (`wa.me`)** sharing; deterministic pre-confirmation duplicate TrxID, 48-hour duplicate payment, and amount-mismatch warnings (`POST /api/payments/check`); plus batch **TrxID Statement Reconciliation**.
 - **Monthly Owner Reports & Annual Income/Tax Pack:** Database-computed per-building **Monthly Owner Reports** (`GET /api/reports/monthly`) AND **12-Month Annual Income & Tax Summary Packs** (`GET /api/reports/annual?year=YYYY&property_id=...`) with `Asia/Dhaka` periods, collections, dues, expenses, occupancy %, net operating income, **Print/Save A4 PDF**, and **formula-safe CSV export**.
 - **Full Property, Lease, Maintenance & Platform Ops Admin:** Full edit & archive flows for properties/units/tenants, lease move-out workflow (`PATCH /api/tenancies/:id/end`), maintenance ticket transitions + append-only repair notes + linked repair expenses + private photo attachments (`property-media`), plus a **100% RLS-Safe Platform Operations Admin Panel** (`GET /api/admin/overview`, `/landlords`, `PATCH /api/admin/landlords/:id/plan`, `platform_admins` table, zero `service_role`) tracking platform KPIs, AppLink `S1000` health, Fixie monthly quota, and landlord SaaS tiers.
@@ -37,7 +37,7 @@ apps/web/              # React 19 + TypeScript + Vite 6 + Tailwind v4 Installabl
 apps/api/              # Cloudflare Worker (Hono REST API + Workers Static Assets + 10m Cron + 2-Way AppLink Callbacks)
 packages/shared/       # Shared Zod v4 schemas, action contracts, exact BigInt paisa <-> BDT helpers
 services/applink-relay/# Dockerized Node 22 / Hono HMAC + Fixie static-IP SMS & OTP relay v0.3.2 (Render / VPS)
-supabase/migrations/   # 10 sequential SQL migrations (24 RLS tables, views, atomic RPCs, composite FKs, Pilot Billing & Admin Ops)
+supabase/migrations/   # 11 sequential SQL migrations (25 RLS tables, views, atomic RPCs, composite FKs, Marketplace & Pilot Billing)
 .github/workflows/     # Automated CI/CD + Nightly 02:00 AM BST Supabase DB Backups + Production Smoke Tests
 docs/                  # Pilot Launch & Judge Demo Runbook, deployment/security docs & 8-page Proposal PDF
 ```
@@ -49,7 +49,7 @@ docs/                  # Pilot Launch & Judge Demo Runbook, deployment/security 
 ```bash
 pnpm install
 pnpm typecheck   # Strict tsc --noEmit across all 4 workspace packages
-pnpm test        # 106/106 Vitest tests (shared 33, applink-relay 11, api 46, web 16)
+pnpm test        # 108/108 Vitest tests (shared 35, applink-relay 11, api 46, web 16)
 pnpm build       # Production Vite code-split SPA + Worker typecheck (0 .map files)
 pnpm audit --prod
 ```
@@ -62,6 +62,7 @@ pnpm audit --prod
 - **Local Setup & Production Deployment Runbook:** [`docs/DEPLOYMENT.md`](./docs/DEPLOYMENT.md)
 - **Security Operations & Incident Response:** [`docs/SECURITY_OPERATIONS.md`](./docs/SECURITY_OPERATIONS.md)
 - **Official 8-Page Proposal (HTML & Print-Ready PDF):** [`docs/submission/RentReady-AI-AppQuest-2.0-Proposal.html`](./docs/submission/RentReady-AI-AppQuest-2.0-Proposal.html) & [`docs/submission/RentReady-AI-AppQuest-2.0-Proposal.pdf`](./docs/submission/RentReady-AI-AppQuest-2.0-Proposal.pdf)
+- **Dedicated 6-Page Marketing & Go-To-Market Plan (HTML & Print-Ready PDF):** [`docs/submission/RentReady-AI-Marketing-and-Growth-Plan.html`](./docs/submission/RentReady-AI-Marketing-and-Growth-Plan.html) & [`docs/submission/RentReady-AI-Marketing-and-Growth-Plan.pdf`](./docs/submission/RentReady-AI-Marketing-and-Growth-Plan.pdf)
 - **Architecture & Planning Specifications:** [`docs/planning/`](./docs/planning/) (`01-product-vision.md` through `21-source-register.md`)
 
 ---

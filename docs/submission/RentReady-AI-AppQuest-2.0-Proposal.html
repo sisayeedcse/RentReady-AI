@@ -290,18 +290,17 @@
 
       <h3>Brief Project Description</h3>
       <p>
-        <strong>RentReady AI</strong> empowers small residential landlords in Bangladesh (1–20+
-        units) to replace paper notebooks (<em>khata</em>) and messy bKash screenshots with a
-        mobile-first Bangla/English <strong>Installable PWA</strong> featuring
-        <strong>Senior-Friendly Easy Mode (সহজ মোড)</strong>, <strong>Dark/Light Mode</strong>,
-        and <strong>Large Text (<code>A+</code>)</strong>. Landlords speak in Bangla/Banglish (with
-        Bangla TTS readout) or tap 1-click Quick-Collect—backed by an immutable PostgreSQL ledger
-        (<code>BIGINT *_paisa</code>), <strong>Tamper-Proof QR Receipts
-        (<code>/verify/:code</code>)</strong>, <strong>Public Vacant Flat Discovery
-        (<code>/explore</code> + Voice Readout)</strong>, <strong>PDPA-Safe Hashed NID
-        Verification</strong>, <strong>Free 2-Flat Limit + 30-Day Pro Trial &amp; Verified Renewal
-        Queue</strong>, <strong>Monthly &amp; Annual Tax Reports</strong>, and
-        <strong>live unmasked <code>S1000</code> Banglalink AppLink SMS, OTP &amp; 2-Way Callbacks</strong>.
+        <strong>RentReady AI</strong> empowers small residential landlords, student dorm/mess
+        managers, and renters in Bangladesh with a full-lifecycle Bangla/English
+        <strong>Installable PWA</strong> combining <strong>Senior-Friendly Easy Mode (সহজ
+        মোড)</strong>, <strong>Dark/Light Mode</strong>, and <strong>Large Text
+        (<code>A+</code>)</strong> with a connected <strong>Zero-Broker Rental Marketplace
+        (<code>/explore</code> &amp; <code>/marketplace</code>)</strong> for families &amp;
+        university students (Near Me GPS, Bangla voice search &amp; TTS readout). Backed by an
+        immutable PostgreSQL ledger (<code>BIGINT *_paisa</code>), <strong>QR Receipts</strong>,
+        <strong>PDPA-Safe Hashed NID</strong>, <strong>Free 2-Flat Cap + 30-Day Pro Trial +
+        Featured Listing Boosts</strong>, and <strong>live unmasked <code>S1000</code> Banglalink
+        AppLink SMS, OTP &amp; 2-Way Callbacks</strong>.
       </p>
 
       <h3>Team Details — Team: The Nerds (4 Members)</h3>
@@ -403,7 +402,7 @@
           <p class="kpi-label">Human-in-the-Loop Bangla Voice Safety Pipeline</p>
         </div>
         <div class="card-accent">
-          <p class="kpi-num">24 / 24</p>
+          <p class="kpi-num">25 / 25</p>
           <p class="kpi-label">PostgreSQL Tables with Integer Paisa &amp; Strict RLS</p>
         </div>
         <div class="card-accent">
@@ -415,21 +414,21 @@
       <h3>Three Core Engineering Pillars</h3>
       <ol>
         <li>
-          <strong>Safe Bangla Voice + Accessible <code>সহজ মোড</code>, Dark/Light Mode &amp; Flat Discovery:</strong>
-          Landlords speak naturally—<em>"ফ্ল্যাট 3B এর রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em>—or tap
-          4 oversized Bangla buttons in <strong>Easy Mode</strong> (with <strong>Dark/Light Mode</strong>,
-          <strong>Large Text <code>A+</code></strong>, and Bangla TTS readout) installed as a PWA.
-          Prospective tenants browse vacant flats on <code>/explore</code> (with Bangla TTS) and
-          submit lease requests straight to the landlord's inbox.
+          <strong>Safe Bangla Voice + Accessible <code>সহজ মোড</code> &amp; Connected Family/Student Marketplace:</strong>
+          Landlords speak naturally—<em>"ফ্ল্যাট 3B এর রহিম ভাই ৮০০০ টাকা বিকাশ করেছে"</em>—or use
+          <strong>Easy Mode</strong> (with <strong>Dark/Light</strong> &amp; <strong>Large Text
+          <code>A+</code></strong>). Families &amp; university students browse verified flats &amp;
+          student dorms on <code>/explore</code> (zero login, Near Me GPS, Bangla voice search +
+          TTS readout, 0% broker fee) and submit lease requests straight into the landlord's ledger.
         </li>
         <li>
-          <strong>Immutable Ledger, Hashed NID, Pilot Billing &amp; Admin Ops:</strong> Stored in
-          <code>BIGINT *_paisa</code> across <strong>10 SQL migrations and 24 RLS tables</strong>
-          with composite FKs, FIFO allocations, 1st-of-month billing cron + nightly DB backups,
-          <strong>PDPA-safe SHA-256 NID verification</strong>, <strong>Free 2-flat cap + 30-day Pro
-          trial + Admin-verified renewal queue</strong>, <strong>QR Receipts
-          (<code>/verify/:code</code>)</strong>, TrxID Reconciliation, and <strong>RLS-Safe Admin
-          Ops</strong> (zero <code>service_role</code>).
+          <strong>Immutable Ledger, Hashed NID, Dual Monetization &amp; Admin Ops:</strong> Stored
+          in <code>BIGINT *_paisa</code> + integer GPS (<code>lat_e6</code>/<code>lng_e6</code>)
+          across <strong>11 SQL migrations and 25 RLS tables</strong>, 1st-of-month billing cron +
+          nightly DB backups, <strong>PDPA-safe SHA-256 NID</strong>, <strong>Free 2-flat cap +
+          30d Pro trial + Admin-verified Pro Renewal &amp; Marketplace Boost Queues</strong>,
+          <strong>QR Receipts</strong>, and <strong>RLS-Safe Admin Ops</strong> (zero
+          <code>service_role</code>).
         </li>
         <li>
           <strong>$0/Month Live Unmasked Banglalink AppLink SMS, OTP &amp; Webhooks (<code>APP_019181</code>):</strong>
@@ -442,12 +441,12 @@
 
       <h3>Production-Ready Engineering Beyond the Hackathon</h3>
       <p>
-        Live today at <code>https://rentready-ai.thenerds.workers.dev</code> as an installable
-        WCAG 2.2 AA strictly typed TypeScript modular monolith verified by <strong>106/106 automated
-        Vitest tests</strong>, <strong>0 production audit vulnerabilities</strong>, nightly
-        automated DB backups, CI/CD + 7-endpoint smoke tests, and live unmasked <code>S1000</code>
-        AppLink proofs, RentReady AI runs end-to-end at <strong>$0/month</strong> and is pilot-ready
-        for 5–10 Dhaka landlords immediately (৳350/30-day Pro tier, ~74% projected gross margin).
+        Live today at <code>https://rentready-ai.thenerds.workers.dev</code> (Marketplace at
+        <code>/explore</code>) as an installable WCAG 2.2 AA modular monolith verified by
+        <strong>108/108 automated Vitest tests</strong>, <strong>0 security audit
+        vulnerabilities</strong>, nightly automated DB backups, CI/CD + 8-endpoint smoke tests, and
+        live unmasked <code>S1000</code> AppLink proofs—running at <strong>$0/month</strong> and
+        pilot-ready for Dhaka landlords &amp; university student corridors immediately.
       </p>
 
       <div class="page-footer">
@@ -683,7 +682,7 @@
           <line x1="336" y1="54" x2="386" y2="30" stroke="#047857" stroke-width="1.6" marker-end="url(#arrow)" />
           <rect x="390" y="6" width="284" height="48" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.4" />
           <text x="532" y="23" text-anchor="middle" font-size="10" font-weight="700" fill="#064e3b">Supabase PostgreSQL + Auth (100% RLS)</text>
-          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">10 Migrations • 24 Tables • Composite FKs • BIGINT *_paisa</text>
+          <text x="532" y="36" text-anchor="middle" font-size="8.4" fill="#334155">11 Migrations • 25 Tables • Composite FKs • BIGINT *_paisa</text>
           <text x="532" y="47" text-anchor="middle" font-size="8.2" fill="#047857">Atomic Ledger, QR Verify &amp; Admin RPCs • Append-Only Audit</text>
 
           <!-- Middle Right: Google Gemini -->
@@ -733,9 +732,9 @@
           <h3 style="margin-top: 0">Security &amp; Multi-Tenant Isolation</h3>
           <ul style="margin-bottom: 0">
             <li>
-              <strong>100% RLS + Composite FKs:</strong> All <strong>24/24 tables</strong> enforce
+              <strong>100% RLS + Composite FKs:</strong> All <strong>25/25 tables</strong> enforce
               <code>landlord_id = auth.uid()</code> plus composite cross-tenant FKs (Migrations
-              001–010), <code>security_invoker</code> views, and RLS-checked Admin, Trial &amp; QR RPCs.
+              001–011), <code>security_invoker</code> views, and RLS-checked Admin, Boost &amp; QR RPCs.
             </li>
             <li>
               <strong>Zero <code>service_role</code> Anywhere:</strong> Worker validates and
@@ -755,12 +754,12 @@
       <h3>Automated Quality Verification &amp; CI/CD (GitHub Actions)</h3>
       <p>
         Every push to <code>main</code> runs strict TypeScript typechecking, Vite 6 code-split
-        builds (0 <code>.map</code> files), <code>pnpm audit --prod</code> (0 vulns),
-        <strong>106/106 automated Vitest tests</strong> (covering integer paisa math, 24/24 RLS +
-        Migrations 001–010, Free 2-flat cap &amp; 1-time 30-day trial, PDPA hashed NID, public
-        lease requests, QR verification, Platform Ops Admin, 2-way AppLink callbacks, Gemini 3.x
-        failover, and <code>S1000</code>/<code>E1303</code>/<code>E1313</code>), then pushes
-        migrations, deploys Workers, runs 7 smoke checks, plus nightly 02:00 AM BST DB backups.
+        builds (0 <code>.map</code> files), <code>pnpm audit</code> (0 vulns),
+        <strong>108/108 automated Vitest tests</strong> (covering integer paisa &amp; GPS math,
+        25/25 RLS + Migrations 001–011, Free 2-flat cap &amp; 30d trial, Marketplace boosts, PDPA
+        hashed NID, QR verify, Admin Ops, 2-way AppLink callbacks, Gemini failover, and
+        <code>S1000</code>/<code>E1303</code>), then pushes migrations, deploys Workers, runs 8
+        smoke checks, plus nightly 02:00 AM BST DB backups.
       </p>
 
       <div class="card-warn">
@@ -907,45 +906,51 @@
 
       <h3>1. Freemium SaaS Revenue Model (BDT — Hypotheses to Validate in Pilot)</h3>
       <p>
-        Small Bangladeshi landlords are price-sensitive and need immediate proof of accuracy before
-        paying for software. Following AppLink mentor feedback, RentReady AI caps Free Starter at
-        <strong>1–2 flats</strong>, offers a <strong>1-time 30-day Free Pro Trial</strong>, and
-        monetizes 3+ flat landlords on an explicit <strong>30-day Pro subscription cycle</strong>
-        with admin-verified bKash/Nagad renewals:
+        Following AppLink mentor feedback, RentReady AI combines <strong>Landlord SaaS</strong>
+        (Free 1–2 flats + 1-time 30-day Pro trial + 30-day paid tiers) with high-intent
+        <strong>Pay-Per-Vacancy Marketplace Boosts</strong> (since every empty month costs a
+        landlord ৳12,000–৳25,000):
       </p>
       <table>
         <thead>
           <tr>
-            <th>Plan</th>
-            <th>Target Landlord</th>
-            <th>30-Day Price (BDT)</th>
+            <th>Plan / Product</th>
+            <th>Target Customer</th>
+            <th>Price (BDT)</th>
             <th>Key Included Value</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>Free (Starter)</strong></td>
-            <td>1–2 flats</td>
+            <td><strong>Free Starter</strong></td>
+            <td>1–2 flats + basic listing</td>
             <td><strong>৳0 / forever</strong></td>
             <td>
-              Full ledger, Easy Mode, QR receipts, 1-time 30-day Pro Trial, Banglalink AppLink SMS
+              Full ledger, Easy Mode, QR receipts, 1-time 30d Pro Trial, free Marketplace listing
             </td>
           </tr>
           <tr>
             <td><strong>Landlord Pro</strong></td>
             <td>3–25 flats</td>
-            <td><strong>৳350 / 30 days</strong> (~$2.80)</td>
+            <td><strong>৳350 / 30 days</strong></td>
             <td>
-              Up to 25 flats, 30-day tracked cycle + verified renewal queue, PDF/CSV reports,
-              deposits, unlimited voice &amp; public flat listings
+              30-day tracked cycle + verified renewal queue, PDF/CSV reports, deposits, unlimited voice
             </td>
           </tr>
           <tr>
-            <td><strong>Multi-Building / NRB</strong></td>
-            <td>26+ flats</td>
-            <td><strong>৳1,200 / 30 days</strong> (~$9.60)</td>
+            <td><strong>Dorm / Multi-Building</strong></td>
+            <td>Student messes / 26+ flats</td>
+            <td><strong>৳799–৳1,200 / 30d</strong></td>
             <td>
-              Unlimited flats, caretaker sub-accounts with audit trail, annual income/tax summary
+              Unlimited units/seats, guardian SMS receipts, annual tax packs, caretaker audit trail
+            </td>
+          </tr>
+          <tr>
+            <td><strong>Marketplace Boosts</strong></td>
+            <td>Landlords with vacancies</td>
+            <td><strong>৳199 (7d) • ৳499 (30d) • ৳999 Promo</strong></td>
+            <td>
+              Featured top-of-area pin, Featured Verified badge, optional managed local social boost
             </td>
           </tr>
         </tbody>
@@ -1036,7 +1041,7 @@
 
       <div class="grid-3">
         <div class="card-accent">
-          <p class="kpi-num">106 / 106</p>
+          <p class="kpi-num">108 / 108</p>
           <p class="kpi-label">Automated Vitest Security, Ledger, AI &amp; Ops Tests Passing</p>
         </div>
         <div class="card-accent">
@@ -1064,12 +1069,12 @@
       </div>
 
       <h3>Verified Automated Suite (<code>pnpm typecheck &amp;&amp; pnpm test &amp;&amp; pnpm build</code>)</h3>
-      <div class="flow-box">✓ packages/shared   (33 tests) — BigInt paisa math, BD phones, 24/24 RLS + composite FKs,
-                                 Migrations 001–010, Free 2-flat cap, 30d trial &amp; PDPA hashed NID
+      <div class="flow-box">✓ packages/shared   (35 tests) — BigInt paisa &amp; GPS e6 math, BD phones, 25/25 RLS + FKs,
+                                 Migrations 001–011, 2-flat cap, 30d trial, Boosts &amp; Hashed NID
 ✓ services/relay    (11 tests) — HMAC-SHA256 + nonce + 60s replay guard, S1000 SMS/OTP/Sub,
                                  masked/unmasked tel:880, HTTP 200 E1303/E1313, FIXIE_URL redaction
-✓ apps/api          (46 tests) — Fail-closed 401, Admin Ops &amp; Renewal Queue, QR verify, Auto-SMS,
-                                 Public /explore lease requests, 4K→4A close-match &amp; Gemini failover
+✓ apps/api          (46 tests) — Fail-closed 401, Admin Renewal &amp; Boost Queues, QR verify, SMS,
+                                 Public /explore marketplace, 4K→4A close-match &amp; Gemini failover
 ✓ apps/web          (16 tests) — 100% bn/en parity, Easy Mode + Dark/Light + A+, TrxID recon,
                                  Annual Tax CSV/PDF, friendly errors &amp; PII-scrubbed telemetry</div>
 
@@ -1077,10 +1082,10 @@
         <div class="card">
           <h3 style="margin-top: 0">Live Today &amp; Pilot-Ready Immediately</h3>
           <p style="margin-bottom: 0">
-            Our modular monolith, 10 SQL migrations (24 RLS tables), Easy Mode + Dark/Light +
-            <code>/explore</code> Flat Discovery, PDPA hashed NID, Admin-verified 30-day renewals,
-            nightly automated backups, live unmasked AppLink SMS/OTP relay (<code>v0.3.2</code>),
-            and CI/CD smoke tests are live—ready for our 5–10 Dhaka landlord pilot immediately.
+            Our modular monolith, 11 SQL migrations (25 RLS tables), Easy Mode + Dark/Light +
+            Connected Family/Student Marketplace (<code>/explore</code>), PDPA hashed NID,
+            Admin-verified renewals &amp; boosts, nightly backups, and live unmasked AppLink SMS/OTP
+            (<code>v0.3.2</code>) are live—ready for Dhaka pilots &amp; campus corridors today.
           </p>
         </div>
         <div class="card-accent">
