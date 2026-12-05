@@ -866,24 +866,28 @@ export function App() {
       </aside>
 
       {/* RIGHT WORKSPACE COLUMN */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-24 md:pb-0">
-        {/* Top Workspace Utility Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border-default)] bg-white/95 px-3 backdrop-blur-sm sm:gap-3 sm:px-6">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden pb-28 md:pb-0">
+        {/* Top Workspace Frosted Native App Bar */}
+        <header className="glass-bar sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 sm:gap-3 sm:px-6">
           {/* Mobile Brand + Active View */}
-          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <button
               type="button"
               onClick={() => selectTab("dashboard")}
-              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg bg-[#046c4e] text-white md:hidden"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-gradient-to-br from-[#057a58] to-[#046c4e] text-white shadow-[0_2px_8px_rgba(4,108,78,0.3)] active:scale-95 md:hidden"
               aria-label={t(locale, "brand")}
             >
-              <Building2 className="h-4 w-4" aria-hidden="true" />
+              <Building2 className="h-4.5 w-4.5" aria-hidden="true" />
             </button>
             <div className="min-w-0 flex-1">
-              <h1 className="truncate text-sm font-bold tracking-tight text-[var(--ink-primary)] sm:text-[15px]">
-                {activeNav?.label ?? t(locale, "brand")}
+              <h1 className="truncate text-[15px] font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-base">
+                {simpleMode
+                  ? locale === "bn"
+                    ? "সহজ মোড"
+                    : "Easy Mode"
+                  : (activeNav?.label ?? t(locale, "brand"))}
               </h1>
-              <p className="hidden items-center gap-1 text-[11px] font-medium text-[var(--ink-muted)] sm:flex">
+              <p className="hidden items-center gap-1 text-[11px] font-semibold text-[var(--ink-muted)] sm:flex">
                 <Calendar className="h-3 w-3 text-[#046c4e]" aria-hidden="true" />
                 <span>{monthLabel}</span>
                 <span aria-hidden="true">•</span>
@@ -1124,56 +1128,67 @@ export function App() {
         </main>
       </div>
 
-      {/* MOBILE BOTTOM NAVIGATION BAR */}
+      {/* NATIVE MOBILE FLOATING BOTTOM NAVIGATION BAR */}
       <nav
         aria-label={locale === "bn" ? "মোবাইল নেভিগেশন" : "Mobile navigation"}
-        className="pb-safe fixed inset-x-0 bottom-0 z-40 border-t border-[var(--border-default)] bg-white/98 backdrop-blur-sm md:hidden"
+        className="glass-nav pb-safe fixed inset-x-0 bottom-0 z-40 rounded-t-3xl border-t border-[var(--border-default)] md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-1.5 pb-1">
+        <div className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-2 pb-1">
           <MobileTabButton
-            active={tab === "dashboard"}
+            active={!simpleMode && tab === "dashboard"}
             icon={<LayoutDashboard className="h-5 w-5" aria-hidden="true" />}
             label={locale === "bn" ? "হোম" : "Home"}
-            onClick={() => selectTab("dashboard")}
+            onClick={() => {
+              toggleSimpleMode(false);
+              selectTab("dashboard");
+            }}
           />
           <MobileTabButton
-            active={tab === "finance"}
+            active={!simpleMode && tab === "finance"}
             icon={<Wallet className="h-5 w-5" aria-hidden="true" />}
             label={locale === "bn" ? "খাতা" : "Ledger"}
-            onClick={() => selectTab("finance")}
+            onClick={() => {
+              toggleSimpleMode(false);
+              selectTab("finance");
+            }}
           />
 
           <div className="flex flex-col items-center">
             <button
               type="button"
-              onClick={() => selectTab("voice")}
+              onClick={() => {
+                toggleSimpleMode(false);
+                selectTab("voice");
+              }}
               aria-label={t(locale, "navVoice")}
-              aria-current={tab === "voice" ? "page" : undefined}
-              className={`-mt-5 flex h-13 w-13 cursor-pointer items-center justify-center rounded-full shadow-md ring-4 ring-white transition-transform duration-150 active:scale-95 ${
-                tab === "voice"
-                  ? "bg-[#03543f] text-white"
-                  : "bg-[#046c4e] text-white hover:bg-[#03543f]"
+              aria-current={!simpleMode && tab === "voice" ? "page" : undefined}
+              className={`relative -mt-6 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#059669] to-[#046c4e] text-white shadow-[0_8px_20px_-4px_rgba(4,108,78,0.58)] ring-4 ring-[var(--bg-surface)] transition-all duration-150 active:scale-95 ${
+                !simpleMode && tab === "voice" ? "scale-105 ring-emerald-200" : "hover:brightness-105"
               }`}
             >
-              <Mic className="h-5 w-5" aria-hidden="true" />
+              <Mic className="h-6 w-6" aria-hidden="true" />
             </button>
-            <span className="mt-1 text-[10px] font-bold text-[#046c4e]">
+            <span className="mt-1 text-[10px] font-extrabold text-[#046c4e]">
               {locale === "bn" ? "বলুন" : "Speak"}
             </span>
           </div>
 
           <MobileTabButton
-            active={tab === "properties"}
+            active={!simpleMode && tab === "properties"}
             icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
             label={locale === "bn" ? "ফ্ল্যাট" : "Units"}
-            onClick={() => selectTab("properties")}
+            onClick={() => {
+              toggleSimpleMode(false);
+              selectTab("properties");
+            }}
           />
           <MobileTabButton
             active={
               mobileMenuOpen ||
               tab === "tenants" ||
               tab === "maintenance" ||
-              tab === "logs"
+              tab === "logs" ||
+              tab === "admin"
             }
             icon={<Menu className="h-5 w-5" aria-hidden="true" />}
             label={locale === "bn" ? "আরও" : "More"}
@@ -1182,52 +1197,87 @@ export function App() {
         </div>
       </nav>
 
-      {/* MOBILE "MORE" BOTTOM SHEET */}
+      {/* NATIVE MOBILE "MORE" BOTTOM SHEET */}
       {mobileMenuOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end bg-[#0d1512]/55 md:hidden"
+          className="fixed inset-0 z-50 flex items-end bg-[#09110e]/60 backdrop-blur-[2px] md:hidden"
           onClick={() => setMobileMenuOpen(false)}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="mobile-more-title"
-            className="animate-sheet-up w-full rounded-t-2xl border-t border-[var(--border-default)] bg-white p-5 pb-8 shadow-2xl"
+            className="animate-sheet-up max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl border-t border-[var(--border-default)] bg-[var(--bg-surface)] p-5 pb-8 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-slate-300" aria-hidden="true" />
+            <div className="mx-auto mb-3.5 h-1.5 w-11 rounded-full bg-[var(--border-strong)]/80" aria-hidden="true" />
             <div className="mb-4 flex items-center justify-between">
-              <div>
-                <p id="mobile-more-title" className="text-sm font-bold text-[var(--ink-primary)]">
-                  {locale === "bn" ? "সব বিভাগ" : "All Sections"}
-                </p>
-                {cleanUserName && (
-                  <p className="text-[11px] text-[var(--ink-muted)]">{cleanUserName}</p>
-                )}
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#ecfdf5] text-sm font-extrabold text-[#046c4e]">
+                  {userInitials}
+                </div>
+                <div>
+                  <p id="mobile-more-title" className="text-sm font-extrabold text-[var(--ink-primary)]">
+                    {cleanUserName || (locale === "bn" ? "বাড়িওয়ালা" : "Landlord")}
+                  </p>
+                  <p className="text-[11px] font-medium text-[var(--ink-muted)]">
+                    {locale === "bn" ? "সব বিভাগ ও সেটিংস" : "All sections & settings"}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label={locale === "bn" ? "মেনু বন্ধ করুন" : "Close menu"}
-                className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-secondary)]"
+                className="flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-secondary)] active:scale-95"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            {/* Live Marketplace Quick-Jump Card */}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setExploreMode(true);
+                try {
+                  window.history.pushState({}, "", "/explore");
+                } catch {
+                  // Ignore history errors
+                }
+              }}
+              className="mb-3 flex min-h-12 w-full cursor-pointer items-center justify-between rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#064e3b] to-[#046c4e] px-4 py-3 text-left text-xs font-bold text-white shadow-sm active:scale-[0.98]"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Building2 className="h-4 w-4 text-emerald-200" aria-hidden="true" />
+                <span>
+                  {locale === "bn"
+                    ? "রেন্টরেডি মার্কেটপ্লেস দেখুন (/explore)"
+                    : "Open Live Marketplace (/explore)"}
+                </span>
+              </span>
+              <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-extrabold">
+                LIVE →
+              </span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2.5">
               {allNavItems.map((item) => {
-                const active = tab === item.id;
+                const active = !simpleMode && tab === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     aria-current={active ? "page" : undefined}
-                    onClick={() => selectTab(item.id)}
-                    className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    onClick={() => {
+                      toggleSimpleMode(false);
+                      selectTab(item.id);
+                    }}
+                    className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs font-bold transition-all active:scale-[0.97] ${
                       active
                         ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#046c4e]"
-                        : "border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+                        : "border-[var(--border-default)] bg-[var(--bg-rail)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
                     }`}
                   >
                     {item.icon}
@@ -1243,10 +1293,10 @@ export function App() {
                     toggleSimpleMode(false);
                     selectTab("admin");
                   }}
-                  className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-xs font-semibold transition-colors ${
+                  className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs font-bold transition-all active:scale-[0.97] ${
                     tab === "admin"
                       ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#046c4e]"
-                      : "border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
+                      : "border-[var(--border-default)] bg-[var(--bg-rail)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
                   }`}
                 >
                   <ShieldCheck className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
@@ -1624,12 +1674,18 @@ function MobileTabButton({
       type="button"
       aria-current={active ? "page" : undefined}
       onClick={onClick}
-      className={`flex min-h-11 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 transition-colors active:scale-95 ${
+      className={`flex min-h-12 cursor-pointer flex-col items-center justify-center gap-0.5 py-1 transition-all active:scale-95 ${
         active ? "text-[#046c4e]" : "text-[var(--ink-muted)]"
       }`}
     >
-      {icon}
-      <span className="text-[10px] font-bold">{label}</span>
+      <span
+        className={`flex h-7 w-12 items-center justify-center rounded-full transition-colors ${
+          active ? "bg-[#ecfdf5] text-[#046c4e]" : ""
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="text-[10px] font-extrabold">{label}</span>
     </button>
   );
 }

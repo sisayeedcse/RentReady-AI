@@ -577,10 +577,10 @@ export function PropertiesView({
                 type="button"
                 aria-pressed={activePropertyId === "all"}
                 onClick={() => startTransition(() => setActivePropertyId("all"))}
-                className={`min-w-[160px] shrink-0 cursor-pointer rounded-xl border p-3.5 text-left transition-colors ${
+                className={`min-w-[160px] shrink-0 snap-start cursor-pointer rounded-2xl border p-3.5 text-left transition-all active:scale-[0.98] ${
                   activePropertyId === "all"
                     ? "border-[#046c4e] bg-[#ecfdf5]/70"
-                    : "border-[var(--border-default)] bg-white hover:border-[var(--border-strong)]"
+                    : "border-[var(--border-default)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
                 }`}
               >
                 <p className="text-xs font-bold text-[var(--ink-primary)]">
@@ -599,10 +599,10 @@ export function PropertiesView({
                 return (
                   <div
                     key={p.id}
-                    className={`flex min-w-[240px] shrink-0 items-start justify-between gap-2 rounded-xl border p-3.5 transition-colors ${
+                    className={`flex min-w-[240px] shrink-0 snap-start items-start justify-between gap-2 rounded-2xl border p-3.5 transition-all ${
                       active
                         ? "border-[#046c4e] bg-[#ecfdf5]/70"
-                        : "border-[var(--border-default)] bg-white hover:border-[var(--border-strong)]"
+                        : "border-[var(--border-default)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
                     }`}
                   >
                     <button
@@ -704,7 +704,7 @@ export function PropertiesView({
                 return (
                   <div
                     key={u.id}
-                    className="surface-card rounded-xl p-4 transition-colors hover:border-[var(--border-strong)]"
+                    className="surface-card rounded-2xl p-4 transition-all hover:border-[var(--border-strong)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">

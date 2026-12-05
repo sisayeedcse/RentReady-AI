@@ -337,7 +337,7 @@ export function HeroVoiceLauncher({
     const stepIndex = result ? 3 : busy || transcript.trim() ? 2 : 1;
 
     return (
-      <section className="overflow-hidden rounded-2xl border border-[#163a2e] bg-[#0c231c] bg-ledger-grid p-5 text-white shadow-sm sm:p-7">
+      <section className="wallet-hero overflow-hidden rounded-3xl p-5 text-white sm:p-7">
         {/* 3-Step Safety Pipeline Indicator */}
         <ol className="mx-auto mb-5 flex max-w-lg items-center justify-center gap-2 text-[11px] font-semibold">
           {(
@@ -522,17 +522,17 @@ export function HeroVoiceLauncher({
   return (
     <section
       aria-label={locale === "bn" ? "দ্রুত ভয়েস ও টেক্সট কমান্ড" : "Quick Voice & Text Command"}
-      className="surface-card overflow-hidden rounded-xl border-t-2 border-t-[#046c4e]"
+      className="surface-card overflow-hidden rounded-2xl border-t-2 border-t-[#046c4e]"
     >
       <div className="p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-[#ecfdf5] text-[#046c4e]">
+            <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-[#ecfdf5] text-[#046c4e]">
               <Mic className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
-            <h3 className="text-sm font-bold text-[var(--ink-primary)]">{statusHeadline}</h3>
+            <h3 className="text-sm font-extrabold text-[var(--ink-primary)]">{statusHeadline}</h3>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ink-muted)]">
+          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink-muted)]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
             {locale === "bn" ? "নিশ্চিতকরণ ছাড়া সেভ হয় না" : "Review before saving"}
           </span>
@@ -550,7 +550,7 @@ export function HeroVoiceLauncher({
             {recording && (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 rounded-xl bg-rose-400/45 animate-mic-ripple"
+                className="pointer-events-none absolute inset-0 rounded-2xl bg-rose-400/45 animate-mic-ripple"
               />
             )}
             <button
@@ -558,10 +558,10 @@ export function HeroVoiceLauncher({
               disabled={busy}
               onClick={() => void toggleMic()}
               aria-label={recording ? t(locale, "stopRecording") : t(locale, "startRecording")}
-              className={`relative z-10 flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl transition-colors duration-150 active:scale-95 disabled:opacity-70 ${
+              className={`relative z-10 flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl shadow-sm transition-all duration-150 active:scale-95 disabled:opacity-70 ${
                 recording
                   ? "bg-rose-600 text-white hover:bg-rose-700"
-                  : "bg-[#046c4e] text-white hover:bg-[#03543f]"
+                  : "bg-gradient-to-br from-[#059669] to-[#046c4e] text-white hover:brightness-105"
               }`}
             >
               {busy ? (
@@ -574,7 +574,7 @@ export function HeroVoiceLauncher({
             </button>
           </div>
 
-          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-rail)] p-1 transition-colors focus-within:border-[#046c4e] focus-within:bg-white focus-within:ring-2 focus-within:ring-[#046c4e]/15">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-rail)] p-1.5 transition-all focus-within:border-[#046c4e] focus-within:bg-[var(--bg-surface)] focus-within:ring-3 focus-within:ring-[#046c4e]/15">
             <input
               ref={inputRef}
               type="text"
@@ -589,7 +589,7 @@ export function HeroVoiceLauncher({
                   ? "বলুন বা লিখুন: ফ্ল্যাট 3B রহিম ৮০০০ টাকা বিকাশ করেছে..."
                   : "Speak or type: Flat 3B Rahim paid 8000 via bKash..."
               }
-              className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/80 focus:outline-none"
+              className="min-w-0 flex-1 bg-transparent px-2.5 py-1.5 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/80 focus:outline-none sm:text-sm"
             />
             <Button
               type="submit"

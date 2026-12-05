@@ -8,7 +8,7 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <section className={`surface-card rounded-xl ${className}`}>
+    <section className={`surface-card overflow-hidden rounded-2xl ${className}`}>
       {children}
     </section>
   );
@@ -29,11 +29,11 @@ export function CardHeader({
 }) {
   return (
     <div
-      className={`flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5 ${className}`}
+      className={`flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-5 ${className}`}
     >
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <h3 className="truncate text-sm font-bold tracking-tight text-[var(--ink-primary)]">
+          <h3 className="truncate text-[15px] font-extrabold tracking-tight text-[var(--ink-primary)]">
             {title}
           </h3>
           {badge}

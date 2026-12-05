@@ -26,7 +26,7 @@ export function SegmentedTabs<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={`${fullWidth ? "flex w-full" : "inline-flex w-full sm:w-auto"} max-w-full flex-wrap gap-1 rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1 ${className}`}
+      className={`${fullWidth ? "flex w-full" : "inline-flex w-full sm:w-auto"} max-w-full flex-wrap gap-1 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1 ${className}`}
     >
       {options.map((opt) => {
         const active = value === opt.id;
@@ -37,9 +37,9 @@ export function SegmentedTabs<T extends string>({
             role="tab"
             aria-selected={active}
             onClick={() => onChange(opt.id)}
-            className={`inline-flex min-h-9 ${fullWidth ? "flex-1" : "flex-1 sm:flex-initial"} cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-150 ${
+            className={`inline-flex min-h-10 ${fullWidth ? "flex-1" : "flex-1 sm:flex-initial"} cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all duration-150 active:scale-[0.98] ${
               active
-                ? "bg-white text-[var(--ink-primary)] shadow-[0_1px_2px_rgba(17,24,22,0.08)] ring-1 ring-black/5"
+                ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-[0_2px_6px_rgba(15,26,23,0.08)] ring-1 ring-black/5"
                 : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
             }`}
           >
@@ -47,7 +47,7 @@ export function SegmentedTabs<T extends string>({
             <span className="truncate">{opt.label}</span>
             {typeof opt.count === "number" && (
               <span
-                className={`tabular-nums rounded-full px-1.5 py-0.25 text-[10px] font-bold ${
+                className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                   active
                     ? "bg-[#ecfdf5] text-[#046c4e]"
                     : "bg-black/6 text-[var(--ink-muted)]"
@@ -75,7 +75,11 @@ export function FilterPills<T extends string>({
   ariaLabel: string;
 }) {
   return (
-    <div role="group" aria-label={ariaLabel} className="no-scrollbar flex items-center gap-1.5 overflow-x-auto py-0.5">
+    <div
+      role="group"
+      aria-label={ariaLabel}
+      className="no-scrollbar flex snap-x items-center gap-2 overflow-x-auto py-0.5"
+    >
       {options.map((opt) => {
         const active = value === opt.id;
         return (
@@ -84,17 +88,17 @@ export function FilterPills<T extends string>({
             type="button"
             aria-pressed={active}
             onClick={() => onChange(opt.id)}
-            className={`inline-flex min-h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors duration-150 ${
+            className={`inline-flex min-h-9 shrink-0 snap-start cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] ${
               active
-                ? "bg-[var(--ink-primary)] text-white"
-                : "border border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+                ? "bg-[#046c4e] text-white shadow-[0_2px_8px_rgba(4,108,78,0.28)]"
+                : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]/60 hover:text-[var(--ink-primary)]"
             }`}
           >
             <span>{opt.label}</span>
             {typeof opt.count === "number" && (
               <span
-                className={`tabular-nums text-[10px] font-bold ${
-                  active ? "text-white/80" : "text-[var(--ink-muted)]"
+                className={`tabular-nums text-[10px] font-extrabold ${
+                  active ? "text-emerald-100" : "text-[var(--ink-muted)]"
                 }`}
               >
                 {opt.count}

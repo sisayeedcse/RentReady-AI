@@ -467,8 +467,8 @@ export function ExploreFlatsView({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      {/* Sticky Accessible Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-default)] bg-[var(--bg-surface)]/95 backdrop-blur-md">
+      {/* Sticky Frosted Native App Bar */}
+      <header className="glass-bar sticky top-0 z-30 border-b border-[var(--border-subtle)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -533,8 +533,8 @@ export function ExploreFlatsView({
       </header>
 
       <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
-        {/* Non-Tech Friendly Hero Banner */}
-        <section className="rounded-2xl border border-emerald-200 bg-gradient-to-br from-[#064e3b] via-[#046c4e] to-[#0f766e] p-5 text-white shadow-sm sm:p-6">
+        {/* Non-Tech Friendly Native Wallet-Style Marketplace Hero */}
+        <section className="wallet-hero rounded-3xl p-5 text-white sm:p-6">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-100">
             <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
@@ -622,9 +622,9 @@ export function ExploreFlatsView({
           {geoMessage && <p className="mt-2 text-xs font-semibold text-amber-200">{geoMessage}</p>}
         </section>
 
-        {/* Big Visual Category Tiles (Easy for Non-Tech Families & Students) */}
+        {/* Snap-Scrolling Visual Category Tiles on Mobile, 5-Col Grid on Desktop */}
         <section aria-label={locale === "bn" ? "ভাড়ার ধরন নির্বাচন" : "Rental categories"}>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
+          <div className="no-scrollbar flex snap-x gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible">
             {(
               [
                 {
@@ -677,7 +677,7 @@ export function ExploreFlatsView({
                   type="button"
                   aria-pressed={active}
                   onClick={() => setCategory(tile.id)}
-                  className={`flex min-h-20 cursor-pointer flex-col items-start justify-between rounded-2xl border-2 p-3 text-left transition-all ${
+                  className={`flex min-h-20 min-w-[144px] shrink-0 snap-start cursor-pointer flex-col items-start justify-between rounded-2xl border-2 p-3 text-left transition-all active:scale-[0.97] sm:min-w-0 ${
                     active
                       ? "border-[#046c4e] bg-emerald-50/80 shadow-xs"
                       : "border-[var(--border-default)] bg-[var(--bg-surface)] hover:border-[#046c4e]/50"
@@ -715,11 +715,11 @@ export function ExploreFlatsView({
                 ? "এলাকা বা বিশ্ববিদ্যালয়ের পাশে খুঁজুন (১ ট্যাপে)"
                 : "Popular Areas & University Corridors (1-Tap)"}
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
               <button
                 type="button"
                 onClick={() => setSelectedLandmarkId("all")}
-                className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-bold transition-colors ${
+                className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                   selectedLandmarkId === "all"
                     ? "border-[#046c4e] bg-[#046c4e] text-white"
                     : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
@@ -734,7 +734,7 @@ export function ExploreFlatsView({
                     key={lm.id}
                     type="button"
                     onClick={() => setSelectedLandmarkId(active ? "all" : lm.id)}
-                    className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-bold transition-colors ${
+                    className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                       active
                         ? "border-[#046c4e] bg-[#046c4e] text-white"
                         : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
@@ -751,7 +751,7 @@ export function ExploreFlatsView({
             <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
               {locale === "bn" ? "মাসিক বাজেট বাছাই করুন" : "Monthly Budget Preset"}
             </p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="no-scrollbar flex snap-x gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible">
               {(
                 [
                   { id: "all" as const, en: "Any Budget", bn: "সব বাজেট" },
@@ -767,7 +767,7 @@ export function ExploreFlatsView({
                     key={b.id}
                     type="button"
                     onClick={() => setBudget(b.id)}
-                    className={`min-h-9 cursor-pointer rounded-full border px-3 text-xs font-bold transition-colors ${
+                    className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                       active
                         ? "border-[#046c4e] bg-[#046c4e] text-white"
                         : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
@@ -847,7 +847,7 @@ export function ExploreFlatsView({
               return (
                 <article
                   key={flat.unit_id}
-                  className={`surface-card flex flex-col justify-between rounded-2xl p-5 transition-all hover:shadow-md ${
+                  className={`surface-card flex flex-col justify-between rounded-3xl p-5 transition-all hover:shadow-md active:scale-[0.99] ${
                     flat.is_featured_active
                       ? "border-2 border-amber-400/90 ring-1 ring-amber-200/50"
                       : "hover:border-[#046c4e]"

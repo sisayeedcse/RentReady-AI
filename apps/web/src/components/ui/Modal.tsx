@@ -95,7 +95,7 @@ export function Modal({
 
   const modalNode = (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#0d1512]/55 p-0 sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#09110e]/60 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
       onClick={onClose}
     >
       <div
@@ -105,19 +105,19 @@ export function Modal({
         aria-labelledby={titleId}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`animate-sheet-up flex max-h-[92vh] w-full ${maxWidth} flex-col overflow-hidden rounded-t-2xl border border-[var(--border-default)] bg-white text-[var(--ink-primary)] shadow-2xl focus:outline-none sm:rounded-2xl`}
+        className={`animate-sheet-up flex max-h-[92dvh] w-full ${maxWidth} flex-col overflow-hidden rounded-t-3xl border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xl focus:outline-none sm:rounded-3xl`}
       >
-        {/* Mobile grab handle */}
-        <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
-          <div className="h-1 w-9 rounded-full bg-slate-300" />
+        {/* Tactile mobile bottom-sheet grab pill */}
+        <div className="flex justify-center pt-3 pb-0.5 sm:hidden" aria-hidden="true">
+          <div className="h-1.5 w-11 rounded-full bg-[var(--border-strong)]/80" />
         </div>
 
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-white px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <h2
               id={titleId}
-              className="text-base font-bold tracking-tight text-[var(--ink-primary)]"
+              className="text-base font-extrabold tracking-tight text-[var(--ink-primary)]"
             >
               {title}
             </h2>
@@ -129,20 +129,23 @@ export function Modal({
             type="button"
             onClick={onClose}
             aria-label={closeLabel}
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-transparent text-[var(--ink-muted)] transition-colors hover:border-[var(--border-default)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-transparent bg-[var(--bg-subtle)]/70 text-[var(--ink-muted)] transition-colors hover:border-[var(--border-default)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] active:scale-95"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Opaque Body */}
-        <div ref={bodyRef} className="flex-1 overflow-y-auto bg-white px-5 py-4 sm:px-6 sm:py-5">
+        <div
+          ref={bodyRef}
+          className="flex-1 overflow-y-auto bg-[var(--bg-surface)] px-5 py-4 pb-safe sm:px-6 sm:py-5"
+        >
           {children}
         </div>
 
-        {/* Optional Footer */}
+        {/* Optional Sticky Thumb-Zone Footer */}
         {footer && (
-          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-rail)] px-5 py-3.5 sm:px-6">
+          <div className="border-t border-[var(--border-subtle)] bg-[var(--bg-rail)] px-5 py-3.5 pb-safe sm:px-6">
             {footer}
           </div>
         )}

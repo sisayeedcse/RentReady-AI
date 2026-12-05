@@ -17,20 +17,16 @@ export function PageHeader({
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="text-xs font-semibold text-[#046c4e]">{eyebrow}</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#046c4e]">{eyebrow}</p>
         )}
-        <h2 className="text-xl font-bold tracking-tight text-[var(--ink-primary)] sm:text-[22px]">
+        <h2 className="text-xl font-extrabold tracking-tight text-[var(--ink-primary)] sm:text-2xl">
           {title}
         </h2>
         {subtitle && (
-          <p className="mt-0.5 text-xs text-[var(--ink-muted)] sm:text-[13px]">
-            {subtitle}
-          </p>
+          <p className="mt-0.5 text-xs text-[var(--ink-muted)] sm:text-[13px]">{subtitle}</p>
         )}
       </div>
-      {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
-      )}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
@@ -55,13 +51,12 @@ export function AlertBanner({
     success: "border-emerald-200 bg-emerald-50 text-emerald-900"
   }[tone];
 
-  const Icon =
-    tone === "success" ? CheckCircle2 : tone === "info" ? Info : AlertCircle;
+  const Icon = tone === "success" ? CheckCircle2 : tone === "info" ? Info : AlertCircle;
 
   return (
     <div
       role={tone === "error" || tone === "warning" ? "alert" : "status"}
-      className={`animate-scale-in flex items-start justify-between gap-3 rounded-xl border px-3.5 py-3 text-xs font-medium ${styles}`}
+      className={`animate-scale-in flex items-start justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold shadow-xs ${styles}`}
     >
       <div className="flex items-start gap-2.5">
         <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -79,7 +74,7 @@ export function AlertBanner({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss message"
-            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md hover:bg-black/5"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg hover:bg-black/5"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -101,17 +96,17 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--border-strong)] bg-white px-5 py-10 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-muted)]">
+    <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)] px-6 py-12 text-center shadow-xs">
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ecfdf5] text-[#046c4e]">
         {icon}
       </div>
-      <p className="mt-3 text-sm font-bold text-[var(--ink-primary)]">{title}</p>
+      <p className="mt-3.5 text-base font-extrabold text-[var(--ink-primary)]">{title}</p>
       {description && (
         <p className="mt-1 max-w-sm text-xs leading-relaxed text-[var(--ink-muted)]">
           {description}
         </p>
       )}
-      {action && <div className="mt-4">{action}</div>}
+      {action && <div className="mt-5">{action}</div>}
     </div>
   );
 }
@@ -134,7 +129,7 @@ export function SearchInput({
   return (
     <div className={`relative flex items-center ${className}`}>
       <Search
-        className="pointer-events-none absolute left-3 h-4 w-4 text-[var(--ink-muted)]"
+        className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--ink-muted)]"
         aria-hidden="true"
       />
       <input
@@ -143,16 +138,16 @@ export function SearchInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="min-h-9 w-full rounded-lg border border-[var(--border-default)] bg-white py-2 pr-9 pl-9 text-xs sm:text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-colors hover:border-[var(--border-strong)] focus:border-[#046c4e] focus:ring-2 focus:ring-[#046c4e]/15 focus:outline-none"
+        className="min-h-11 w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] py-2.5 pr-10 pl-10 text-base text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-all hover:border-[var(--border-strong)] focus:border-[#046c4e] focus:ring-3 focus:ring-[#046c4e]/15 focus:outline-none sm:text-sm"
       />
       {value && (
         <button
           type="button"
           onClick={() => onChange("")}
           aria-label={clearLabel}
-          className="absolute right-1.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+          className="absolute right-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
         >
-          <X className="h-3.5 w-3.5" aria-hidden="true" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       )}
     </div>
@@ -164,18 +159,15 @@ export function SkeletonRows({ count = 4 }: { count?: number }) {
     <div
       role="status"
       aria-label="Loading"
-      className="surface-card divide-y divide-[var(--border-subtle)] rounded-xl"
+      className="surface-card divide-y divide-[var(--border-subtle)] rounded-2xl"
     >
       {Array.from({ length: count }).map((_, idx) => (
-        <div
-          key={idx}
-          className="flex animate-pulse items-center justify-between gap-4 px-4 py-3.5 sm:px-5"
-        >
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="h-3.5 w-40 rounded bg-slate-200/80" />
-            <div className="h-3 w-28 rounded bg-slate-100" />
+        <div key={idx} className="flex items-center justify-between gap-4 px-4 py-4 sm:px-5">
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <div className="shimmer-block h-3.5 w-40 rounded-lg" />
+            <div className="shimmer-block h-3 w-28 rounded-lg" />
           </div>
-          <div className="h-6 w-20 rounded-md bg-slate-200/70" />
+          <div className="shimmer-block h-7 w-20 rounded-xl" />
         </div>
       ))}
     </div>
@@ -190,18 +182,15 @@ export function SkeletonCards({
   cols?: string;
 }) {
   return (
-    <div role="status" aria-label="Loading" className={`grid gap-3 ${cols}`}>
+    <div role="status" aria-label="Loading" className={`grid gap-3.5 ${cols}`}>
       {Array.from({ length: count }).map((_, idx) => (
-        <div
-          key={idx}
-          className="surface-card animate-pulse rounded-xl p-4 space-y-3"
-        >
+        <div key={idx} className="surface-card space-y-3 rounded-2xl p-4">
           <div className="flex items-center justify-between">
-            <div className="h-3.5 w-24 rounded bg-slate-200/80" />
-            <div className="h-5 w-14 rounded-full bg-slate-100" />
+            <div className="shimmer-block h-3.5 w-24 rounded-lg" />
+            <div className="shimmer-block h-5 w-16 rounded-full" />
           </div>
-          <div className="h-6 w-32 rounded bg-slate-200/70" />
-          <div className="h-2.5 w-full rounded bg-slate-100" />
+          <div className="shimmer-block h-7 w-32 rounded-xl" />
+          <div className="shimmer-block h-3 w-full rounded-lg" />
         </div>
       ))}
     </div>

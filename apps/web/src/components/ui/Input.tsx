@@ -5,8 +5,12 @@ import type {
   TextareaHTMLAttributes
 } from "react";
 
+/**
+ * Uses text-base (16px) on mobile and text-sm (14px) on sm+ to prevent iOS Safari
+ * auto-zoom on input focus and deliver crisp native-app touch ergonomics.
+ */
 const FIELD_CONTROL_BASE =
-  "w-full rounded-lg border border-[var(--border-default)] bg-white text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-colors duration-150 hover:border-[var(--border-strong)] focus:border-[#046c4e] focus:ring-2 focus:ring-[#046c4e]/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65";
+  "w-full rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] text-base sm:text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]/75 transition-all duration-150 hover:border-[var(--border-strong)] focus:border-[#046c4e] focus:ring-3 focus:ring-[#046c4e]/15 focus:outline-none disabled:cursor-not-allowed disabled:bg-[var(--bg-subtle)] disabled:opacity-65";
 
 export function Field({
   id,
@@ -30,7 +34,7 @@ export function Field({
   return (
     <div className={className}>
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <label htmlFor={id} className="block text-xs font-semibold text-[var(--ink-secondary)]">
+        <label htmlFor={id} className="block text-xs font-bold text-[var(--ink-secondary)]">
           {label}
           {required && (
             <span className="ml-0.5 text-rose-600" aria-hidden="true">
@@ -42,11 +46,11 @@ export function Field({
       </div>
       {children}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="mt-1 text-xs font-medium text-rose-700">
+        <p id={`${id}-error`} role="alert" className="mt-1.5 text-xs font-semibold text-rose-700">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-[11px] text-[var(--ink-muted)]">
+        <p id={`${id}-hint`} className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
           {hint}
         </p>
       ) : null}
@@ -66,7 +70,7 @@ export function Input({
   if (!leftIcon && !rightSlot) {
     return (
       <input
-        className={`${FIELD_CONTROL_BASE} min-h-10 px-3 py-2 ${className}`}
+        className={`${FIELD_CONTROL_BASE} min-h-11 px-3.5 py-2.5 ${className}`}
         {...props}
       />
     );
@@ -75,20 +79,20 @@ export function Input({
     <div className="relative flex items-center">
       {leftIcon && (
         <span
-          className="pointer-events-none absolute left-3 flex items-center text-[var(--ink-muted)]"
+          className="pointer-events-none absolute left-3.5 flex items-center text-[var(--ink-muted)]"
           aria-hidden="true"
         >
           {leftIcon}
         </span>
       )}
       <input
-        className={`${FIELD_CONTROL_BASE} min-h-10 py-2 ${leftIcon ? "pl-9" : "pl-3"} ${
-          rightSlot ? "pr-10" : "pr-3"
+        className={`${FIELD_CONTROL_BASE} min-h-11 py-2.5 ${leftIcon ? "pl-10" : "pl-3.5"} ${
+          rightSlot ? "pr-11" : "pr-3.5"
         } ${className}`}
         {...props}
       />
       {rightSlot && (
-        <span className="absolute right-1.5 flex items-center">{rightSlot}</span>
+        <span className="absolute right-2 flex items-center">{rightSlot}</span>
       )}
     </div>
   );
@@ -101,7 +105,7 @@ export function Select({
 }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={`${FIELD_CONTROL_BASE} min-h-10 px-3 py-2 ${className}`}
+      className={`${FIELD_CONTROL_BASE} min-h-11 px-3.5 py-2.5 ${className}`}
       {...props}
     >
       {children}
@@ -115,7 +119,7 @@ export function Textarea({
 }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
     <textarea
-      className={`${FIELD_CONTROL_BASE} px-3 py-2.5 leading-relaxed ${className}`}
+      className={`${FIELD_CONTROL_BASE} px-3.5 py-2.5 leading-relaxed ${className}`}
       {...props}
     />
   );

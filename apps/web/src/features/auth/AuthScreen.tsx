@@ -300,18 +300,18 @@ export function AuthScreen({
       </aside>
 
       {/* RIGHT AUTHENTICATION WORKSPACE */}
-      <div className="flex min-h-screen flex-col justify-between bg-white lg:col-span-7">
+      <div className="flex min-h-screen flex-col justify-between bg-[var(--bg-canvas)] lg:col-span-7 lg:bg-[var(--bg-surface)]">
         {/* Top Bar (Mobile Brand + Language Switcher) */}
-        <header className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5 sm:px-8 lg:border-b-0 lg:pt-6">
+        <header className="glass-bar sticky top-0 z-20 flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3 sm:px-8 lg:static lg:border-b-0 lg:bg-transparent lg:pt-6">
           <div className="flex items-center gap-2.5 lg:invisible">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#046c4e] text-white">
-              <Building2 className="h-4 w-4" aria-hidden="true" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#057a58] to-[#046c4e] text-white shadow-sm">
+              <Building2 className="h-4.5 w-4.5" aria-hidden="true" />
             </div>
             <div className="leading-tight">
               <span className="block text-sm font-extrabold tracking-tight text-[var(--ink-primary)]">
                 {t(locale, "brand")}
               </span>
-              <span className="block text-[11px] font-medium text-[var(--ink-muted)]">
+              <span className="block text-[11px] font-semibold text-[var(--ink-muted)]">
                 {t(locale, "badge")}
               </span>
             </div>
@@ -321,7 +321,7 @@ export function AuthScreen({
             {onOpenExplore && (
               <Button variant="subtle" size="sm" onClick={onOpenExplore}>
                 <Home className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{locale === "bn" ? "খালি ফ্ল্যাট খুঁজুন" : "Browse Flats"}</span>
+                <span>{locale === "bn" ? "মার্কেটপ্লেস" : "Marketplace"}</span>
               </Button>
             )}
             <Button
@@ -338,11 +338,34 @@ export function AuthScreen({
           </div>
         </header>
 
-        {/* Centered Form Panel */}
-        <main className="mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center px-5 py-8 sm:px-6">
-          <div className="animate-fade-up">
+        {/* Centered App-Like Form Panel */}
+        <main className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center px-4 py-6 sm:px-6 sm:py-8">
+          <div className="animate-fade-up surface-card rounded-3xl p-5 sm:p-7 lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none">
+            {onOpenExplore && (
+              <button
+                type="button"
+                onClick={onOpenExplore}
+                className="mb-5 flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#064e3b] to-[#046c4e] p-3.5 text-left text-white shadow-sm transition-transform active:scale-[0.98]"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold">
+                    {locale === "bn"
+                      ? "ফ্ল্যাট বা ছাত্রাবাস খুঁজছেন? লগইন লাগবে না!"
+                      : "Looking for a Flat or Student Dorm? No Login!"}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-emerald-100">
+                    {locale === "bn"
+                      ? "০% দালাল কমিশন · এনআইডি যাচাইকৃত মার্কেটপ্লেস দেখুন"
+                      : "0% Broker Fee · Browse NID-Verified Marketplace"}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-xl bg-white/20 px-2.5 py-1.5 text-xs font-extrabold">
+                  →
+                </span>
+              </button>
+            )}
             {/* Compact Mobile Value Context */}
-            <div className="mb-6">
+            <div className="mb-5">
               <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink-primary)]">
                 {mode === "reset"
                   ? locale === "bn"

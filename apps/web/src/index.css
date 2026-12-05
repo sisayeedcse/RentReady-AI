@@ -1,32 +1,37 @@
 @import "tailwindcss";
 
 :root {
-  /* Architectural neutral surfaces */
-  --bg-canvas: #f5f6f4;
-  --bg-rail: #fafbf9;
+  /* Warm tactile stone-mint light surfaces (reduces glare on bright mobile screens) */
+  --bg-canvas: #f3f5f2;
+  --bg-rail: #f8faf7;
   --bg-surface: #ffffff;
-  --bg-subtle: #f0f2ef;
-  --bg-hover: #f4f6f3;
+  --bg-subtle: #edf1ec;
+  --bg-hover: #e8ede7;
 
-  /* Ink & typography colors (WCAG 2.2 AA >= 4.5:1 on white) */
-  --ink-primary: #111816;
-  --ink-secondary: #43504c;
-  --ink-muted: #5e6c67;
+  /* Ink & typography colors (WCAG 2.2 AA >= 4.5:1) */
+  --ink-primary: #0f1a17;
+  --ink-secondary: #3f4f4a;
+  --ink-muted: #5d6e68;
 
-  /* Hairline borders */
-  --border-subtle: #ebeeea;
-  --border-default: #dde2dd;
-  --border-strong: #c6cec9;
+  /* Soft native hairline borders */
+  --border-subtle: #e9eee9;
+  --border-default: #dce3dd;
+  --border-strong: #c2cdc6;
 
-  /* Brand & semantic accents */
+  /* Heritage Emerald brand & semantic accents */
   --brand-primary: #046c4e;
   --brand-primary-hover: #03543f;
   --brand-soft: #ecfdf5;
   --brand-border: #a7f3d0;
 
-  /* Shadows */
-  --shadow-card: 0 1px 2px rgba(17, 24, 22, 0.04);
-  --shadow-elevated: 0 14px 34px -10px rgba(17, 24, 22, 0.16), 0 2px 8px -2px rgba(17, 24, 22, 0.06);
+  /* Native elevation shadows */
+  --shadow-card: 0 1px 2px rgba(15, 26, 23, 0.04), 0 4px 12px -4px rgba(15, 26, 23, 0.04);
+  --shadow-elevated: 0 18px 40px -12px rgba(15, 26, 23, 0.18), 0 4px 12px -4px rgba(15, 26, 23, 0.06);
+  --shadow-nav: 0 -8px 28px -8px rgba(15, 26, 23, 0.12);
+
+  /* Frosted native chrome */
+  --glass-bg: rgba(255, 255, 255, 0.86);
+  --glass-nav-bg: rgba(255, 255, 255, 0.92);
 }
 
 /* Senior-Friendly Large Text Accessibility Mode (+15% global rem scale) */
@@ -34,30 +39,34 @@ html[data-font-scale="large"] {
   font-size: 115%;
 }
 
-/* High-Contrast Dark Mode (WCAG 2.2 AA >= 4.5:1) */
+/* High-Contrast Obsidian-Pine Dark Mode (WCAG 2.2 AA >= 4.5:1) */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #0b1210;
-  --bg-rail: #101a17;
-  --bg-surface: #14201d;
-  --bg-subtle: #1c2c27;
-  --bg-hover: #21342e;
+  --bg-canvas: #09110e;
+  --bg-rail: #0d1714;
+  --bg-surface: #111d19;
+  --bg-subtle: #192924;
+  --bg-hover: #20342d;
 
-  --ink-primary: #f1f5f3;
-  --ink-secondary: #c4d3cd;
-  --ink-muted: #95aaa2;
+  --ink-primary: #f1f6f4;
+  --ink-secondary: #c2d4cd;
+  --ink-muted: #90a89f;
 
-  --border-subtle: #1f312c;
-  --border-default: #2b423b;
-  --border-strong: #3e5d54;
+  --border-subtle: #1b2d27;
+  --border-default: #263d35;
+  --border-strong: #37574c;
 
   --brand-primary: #10b981;
   --brand-primary-hover: #059669;
   --brand-soft: rgba(16, 185, 129, 0.15);
   --brand-border: rgba(52, 211, 153, 0.35);
 
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-elevated: 0 16px 38px -10px rgba(0, 0, 0, 0.55), 0 2px 10px -2px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.32);
+  --shadow-elevated: 0 20px 44px -10px rgba(0, 0, 0, 0.65), 0 4px 14px -4px rgba(0, 0, 0, 0.4);
+  --shadow-nav: 0 -10px 30px -6px rgba(0, 0, 0, 0.55);
+
+  --glass-bg: rgba(17, 29, 25, 0.88);
+  --glass-nav-bg: rgba(17, 29, 25, 0.94);
 }
 
 /* Consistent dark surfaces for existing light-utility classes */
@@ -73,6 +82,7 @@ html[data-theme="dark"] .bg-slate-100 {
 }
 
 html[data-theme="dark"] .bg-emerald-50,
+html[data-theme="dark"] .bg-emerald-50\/80,
 html[data-theme="dark"] .bg-emerald-50\/70,
 html[data-theme="dark"] .bg-emerald-50\/60,
 html[data-theme="dark"] .bg-emerald-50\/50,
@@ -82,7 +92,8 @@ html[data-theme="dark"] .bg-\[\#ecfdf5\]\/70 {
 }
 
 html[data-theme="dark"] .bg-amber-50,
-html[data-theme="dark"] .bg-amber-50\/90 {
+html[data-theme="dark"] .bg-amber-50\/90,
+html[data-theme="dark"] .bg-amber-50\/70 {
   background-color: rgba(245, 158, 11, 0.14) !important;
 }
 
@@ -114,7 +125,8 @@ html[data-theme="dark"] .text-rose-700 {
 }
 
 html[data-theme="dark"] .text-sky-900,
-html[data-theme="dark"] .text-blue-900 {
+html[data-theme="dark"] .text-blue-900,
+html[data-theme="dark"] .text-blue-800 {
   color: #bae6fd !important;
 }
 
@@ -158,10 +170,12 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
     background-color: var(--bg-canvas);
     color: var(--ink-primary);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
   }
 
   html[lang="bn"] body {
     font-family: "Hind Siliguri", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
   }
 
   a:focus-visible,
@@ -170,7 +184,7 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid #046c4e;
+    outline: 2px solid var(--brand-primary);
     outline-offset: 2px;
   }
 }
@@ -191,6 +205,29 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
   box-shadow: var(--shadow-elevated);
 }
 
+/* Native Frosted App Bar & Bottom Nav Chrome */
+.glass-bar {
+  background-color: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.glass-nav {
+  background-color: var(--glass-nav-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: var(--shadow-nav);
+}
+
+/* Bank-App Heritage Emerald Wallet Hero Card */
+.wallet-hero {
+  background:
+    radial-gradient(circle at 88% 12%, rgba(52, 211, 153, 0.28) 0%, transparent 45%),
+    radial-gradient(circle at 8% 92%, rgba(15, 118, 110, 0.35) 0%, transparent 50%),
+    linear-gradient(135deg, #053e2e 0%, #046c4e 56%, #0d7a64 100%);
+  box-shadow: 0 16px 36px -14px rgba(4, 108, 78, 0.48), 0 4px 12px -4px rgba(4, 108, 78, 0.2);
+}
+
 /* Subtle architectural grid for auth showcase panel */
 .bg-ledger-grid {
   background-image:
@@ -202,7 +239,7 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
   to {
     opacity: 1;
@@ -213,22 +250,31 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
 @keyframes scaleIn {
   from {
     opacity: 0;
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
-    transform: scale(1);
+    transform: none;
   }
 }
 
 @keyframes sheetUp {
   from {
     opacity: 0;
-    transform: translateY(20px);
+    transform: translateY(28px);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
   }
 }
 
@@ -258,15 +304,26 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
 }
 
 .animate-fade-up {
-  animation: fadeIn 0.2s cubic-bezier(0.2, 0, 0, 1) both;
+  animation: fadeIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-scale-in {
-  animation: scaleIn 0.18s cubic-bezier(0.2, 0, 0, 1) both;
+  animation: scaleIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-sheet-up {
-  animation: sheetUp 0.22s cubic-bezier(0.2, 0, 0, 1) both;
+  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shimmer-block {
+  background: linear-gradient(
+    90deg,
+    var(--bg-subtle) 25%,
+    var(--bg-hover) 50%,
+    var(--bg-subtle) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
 }
 
 .animate-mic-ripple {
@@ -309,6 +366,7 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
   .animate-fade-up,
   .animate-scale-in,
   .animate-sheet-up,
+  .shimmer-block,
   .animate-mic-ripple,
   .animate-mic-ripple-delayed,
   .animate-wave-1,

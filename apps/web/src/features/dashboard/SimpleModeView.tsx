@@ -295,8 +295,8 @@ export function SimpleModeView({
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-6">
-      {/* Warm Elder-Friendly Header */}
-      <div className="rounded-2xl border-2 border-[#046c4e]/20 bg-gradient-to-br from-[#046c4e] to-[#03543f] p-5 text-white shadow-md">
+      {/* Warm Elder-Friendly Native Wallet Header */}
+      <div className="wallet-hero rounded-3xl p-5 text-white sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-emerald-100">
