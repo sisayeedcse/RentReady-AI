@@ -1,4 +1,5 @@
 import {
+  ReviewBoostRequestSchema,
   ReviewSubscriptionRequestSchema,
   UpdateLandlordPlanSchema,
   UuidSchema
@@ -184,6 +185,60 @@ export function createAdminRoutes(): Hono<{
       request_id: c.var.requestId,
       actor_id: c.var.userId,
       renewal_request_id: idParsed.data,
+      decision: bodyParsed.data.decision
+    });
+
+    return c.json({ ok: true, data });
+  });
+
+  // Marketplace Featured Boost Verification Queue (Admin review)
+  r.get("/boost-requests", async (c) => {
+    const { data, error } = await c.var.supabase.rpc("list_boost_requests_admin");
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Platform admin access required" }, 403);
+      }
+      const mapped = mapSafeDbError(error, "admin_list_boost_requests", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: Array.isArray(data) ? data : [] });
+  });
+
+  r.post("/boost-requests/:id/review", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid boost request ID" }, 400);
+    }
+
+    const bodyParsed = ReviewBoostRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!bodyParsed.success) {
+      return c.json({ error: "Decision must be approve or reject" }, 400);
+    }
+
+    const { data, error } = await c.var.supabase.rpc("review_boost_request_admin", {
+      p_request_id: idParsed.data,
+      p_decision: bodyParsed.data.decision,
+      p_admin_note: bodyParsed.data.admin_note ?? null
+    });
+
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Super admin access required" }, 403);
+      }
+      if (error.code === "P0002") {
+        return c.json({ error: "Boost request not found" }, 404);
+      }
+      if (error.code === "23505") {
+        return c.json({ error: "Boost request has already been reviewed" }, 409);
+      }
+      const mapped = mapSafeDbError(error, "admin_review_boost", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    logSecurityEvent("info", "admin_boost_reviewed", {
+      request_id: c.var.requestId,
+      actor_id: c.var.userId,
+      boost_request_id: idParsed.data,
       decision: bodyParsed.data.decision
     });
 

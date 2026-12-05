@@ -23,6 +23,10 @@ const pilotBillingSql = readFileSync(
   resolve(MIGRATIONS_DIR, "20261205000010_pilot_billing_and_health.sql"),
   "utf8"
 );
+const marketplaceSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261205000011_marketplace_discovery_and_boosts.sql"),
+  "utf8"
+);
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -123,5 +127,18 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(pilotBillingSql).toContain("review_subscription_request_admin");
     expect(pilotBillingSql).toContain("ping_db_health");
     expect(pilotBillingSql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
+  it("enforces zero-float scaled coordinates, RLS-only insert/select on listing_boost_requests, and admin boost RPCs in Migration 011", () => {
+    expect(marketplaceSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(marketplaceSql).toContain("ALTER TABLE public.listing_boost_requests ENABLE ROW LEVEL SECURITY;");
+    expect(marketplaceSql).not.toMatch(/FOR (UPDATE|DELETE|ALL) ON public\.listing_boost_requests/i);
+    expect(marketplaceSql).toContain("lat_e6");
+    expect(marketplaceSql).toContain("lng_e6");
+    expect(marketplaceSql).toContain("listing_category");
+    expect(marketplaceSql).toContain("list_public_available_flats");
+    expect(marketplaceSql).toContain("list_boost_requests_admin");
+    expect(marketplaceSql).toContain("review_boost_request_admin");
+    expect(marketplaceSql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 });

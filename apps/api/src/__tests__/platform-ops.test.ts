@@ -20,6 +20,12 @@ describe("Phase 2 & 3 — AppLink 2-Way Callbacks, QR Receipt Verify & Admin Ops
         "POST",
         "/api/admin/renewal-requests/11111111-1111-4111-8111-111111111111/review",
         JSON.stringify({ decision: "approve" })
+      ],
+      ["GET", "/api/admin/boost-requests"],
+      [
+        "POST",
+        "/api/admin/boost-requests/11111111-1111-4111-8111-111111111111/review",
+        JSON.stringify({ decision: "approve" })
       ]
     ];
 
@@ -184,6 +190,17 @@ describe("Phase 2 & 3 — AppLink 2-Way Callbacks, QR Receipt Verify & Admin Ops
         "POST",
         "/api/lease-requests/11111111-1111-4111-8111-111111111111/decision",
         JSON.stringify({ action: "approve" })
+      ],
+      ["GET", "/api/marketplace/boost-requests"],
+      [
+        "POST",
+        "/api/marketplace/boost-requests",
+        JSON.stringify({
+          unit_id: "11111111-1111-4111-8111-111111111111",
+          package_code: "featured_7d",
+          payment_method: "bkash",
+          reference_no: "BKBOOST123"
+        })
       ]
     ];
 

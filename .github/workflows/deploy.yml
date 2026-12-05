@@ -222,7 +222,7 @@ jobs:
             echo "Expected HTTP 200 on /api/public/flats, got $FLATS_CODE"
             exit 1
           fi
-          for ROUTE in "/explore" "/verify/RR-202612-AAAAAA" "/sw.js" "/manifest.webmanifest"; do
+          for ROUTE in "/explore" "/marketplace" "/verify/RR-202612-AAAAAA" "/sw.js" "/manifest.webmanifest"; do
             CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://rentready-ai.thenerds.workers.dev${ROUTE}")
             if [ "$CODE" != "200" ]; then
               echo "Expected HTTP 200 on ${ROUTE}, got ${CODE}"

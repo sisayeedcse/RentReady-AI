@@ -30,10 +30,33 @@ const IdempotencyKeySchema = z
   .max(128)
   .regex(/^[A-Za-z0-9._:-]+$/, "idempotency_key contains disallowed characters");
 
+export const ListingCategorySchema = z.enum([
+  "family",
+  "student_dorm",
+  "bachelor",
+  "sublet",
+  "commercial"
+]);
+
+export const MarketplaceAmenitySchema = z.enum([
+  "gas",
+  "lift",
+  "generator",
+  "wifi",
+  "parking",
+  "cctv",
+  "furnished",
+  "female_only",
+  "meal_included"
+]);
+
 export const CreatePropertySchema = z.object({
   name: z.string().trim().min(1).max(120),
   address: z.string().trim().min(1).max(300),
   city: z.string().trim().min(1).max(80).default("Dhaka"),
+  area_name: z.string().trim().max(80).nullable().optional(),
+  lat_e6: z.number().int().min(-90_000_000).max(90_000_000).nullable().optional(),
+  lng_e6: z.number().int().min(-180_000_000).max(180_000_000).nullable().optional(),
   notes: z.string().trim().max(500).optional()
 });
 
@@ -42,6 +65,9 @@ export const UpdatePropertySchema = z
     name: z.string().trim().min(1).max(120).optional(),
     address: z.string().trim().min(1).max(300).optional(),
     city: z.string().trim().min(1).max(80).optional(),
+    area_name: z.string().trim().max(80).nullable().optional(),
+    lat_e6: z.number().int().min(-90_000_000).max(90_000_000).nullable().optional(),
+    lng_e6: z.number().int().min(-180_000_000).max(180_000_000).nullable().optional(),
     notes: z.string().trim().max(500).nullable().optional(),
     is_archived: z.boolean().optional()
   })
@@ -65,7 +91,13 @@ export const UpdateUnitSchema = z
     default_rent_paisa: PositivePaisaSchema.optional(),
     status: z.enum(["vacant", "occupied", "maintenance"]).optional(),
     is_listed_public: z.boolean().optional(),
-    listing_description: z.string().trim().max(500).nullable().optional()
+    listing_description: z.string().trim().max(500).nullable().optional(),
+    listing_category: ListingCategorySchema.optional(),
+    bedrooms: z.number().int().min(0).max(20).nullable().optional(),
+    bathrooms: z.number().int().min(0).max(20).nullable().optional(),
+    seats_available: z.number().int().min(1).max(50).nullable().optional(),
+    available_from: ValidIsoDateSchema.nullable().optional(),
+    amenities: z.array(MarketplaceAmenitySchema).max(9).optional()
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one unit field is required"
@@ -267,4 +299,16 @@ export const SubmitPublicLeaseRequestSchema = z.object({
 
 export const DecideLeaseRequestSchema = z.object({
   action: z.enum(["approve", "decline"])
+});
+
+export const SubmitBoostRequestSchema = z.object({
+  unit_id: UuidSchema,
+  package_code: z.enum(["featured_7d", "featured_30d", "promo_pack_30d"]),
+  payment_method: z.enum(["bkash", "nagad", "bank"]).default("bkash"),
+  reference_no: z.string().trim().min(4, "Payment TrxID / reference must be at least 4 characters").max(80)
+});
+
+export const ReviewBoostRequestSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  admin_note: z.string().trim().max(300).optional()
 });

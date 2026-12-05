@@ -9,6 +9,7 @@ import {
   Radio,
   RefreshCw,
   ShieldCheck,
+  Sparkles,
   Users,
   XCircle
 } from "lucide-react";
@@ -87,6 +88,23 @@ interface AdminRenewalRequestItem {
   created_at: string;
 }
 
+interface AdminBoostRequestItem {
+  id: string;
+  landlord_id: string;
+  landlord_name: string;
+  property_name: string;
+  area_name?: string | null;
+  unit_code: string;
+  listing_category: string;
+  package_code: string;
+  duration_days: number;
+  amount_paisa: number;
+  payment_method: string;
+  reference_no: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
 const PLAN_LABELS: Record<"free" | "pro" | "multi_building", { en: string; bn: string; price: string }> = {
   free: { en: "Free Starter", bn: "ফ্রি স্টার্টার", price: "৳0" },
   pro: { en: "Landlord Pro", bn: "ল্যান্ডলর্ড প্রো", price: "৳350/mo" },
@@ -106,7 +124,9 @@ export function AdminPanelView({
   const [relayHealth, setRelayHealth] = useState<RelayHealth | null>(null);
   const [landlords, setLandlords] = useState<LandlordDirectoryItem[]>([]);
   const [renewalRequests, setRenewalRequests] = useState<AdminRenewalRequestItem[]>([]);
+  const [boostRequests, setBoostRequests] = useState<AdminBoostRequestItem[]>([]);
   const [reviewingReqId, setReviewingReqId] = useState<string | null>(null);
+  const [reviewingBoostId, setReviewingBoostId] = useState<string | null>(null);
   const [filterClosureOnly, setFilterClosureOnly] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -115,7 +135,7 @@ export function AdminPanelView({
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [ovRes, llRes, rrRes] = await Promise.all([
+      const [ovRes, llRes, rrRes, brRes] = await Promise.all([
         apiFetch<{ data: AdminOverviewData; relay_health: RelayHealth }>(
           "/api/admin/overview",
           accessToken
@@ -124,12 +144,17 @@ export function AdminPanelView({
         apiFetch<{ data: AdminRenewalRequestItem[] }>(
           "/api/admin/renewal-requests",
           accessToken
+        ).catch(() => ({ data: [] })),
+        apiFetch<{ data: AdminBoostRequestItem[] }>(
+          "/api/admin/boost-requests",
+          accessToken
         ).catch(() => ({ data: [] }))
       ]);
       setOverview(ovRes.data);
       setRelayHealth(ovRes.relay_health);
       setLandlords(llRes.data ?? []);
       setRenewalRequests(rrRes.data ?? []);
+      setBoostRequests(brRes.data ?? []);
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
@@ -201,6 +226,31 @@ export function AdminPanelView({
       setError(toFriendlyError(err, locale));
     } finally {
       setReviewingReqId(null);
+    }
+  }
+
+  async function handleReviewBoost(reqId: string, decision: "approve" | "reject") {
+    setReviewingBoostId(reqId);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/boost-requests/${reqId}/review`, accessToken, {
+        method: "POST",
+        body: JSON.stringify({ decision })
+      });
+      onToast?.(
+        decision === "approve"
+          ? locale === "bn"
+            ? "মার্কেটপ্লেস ফিচার্ড বুস্ট চালু হয়েছে!"
+            : "Listing featured boost approved & live!"
+          : locale === "bn"
+            ? "বুস্ট আবেদন বাতিল করা হয়েছে।"
+            : "Boost request rejected."
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setReviewingBoostId(null);
     }
   }
 
@@ -442,6 +492,84 @@ export function AdminPanelView({
                         size="sm"
                         disabled={reviewingReqId === req.id}
                         onClick={() => void handleReviewRenewal(req.id, "reject")}
+                      >
+                        <XCircle className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </CardBody>
+        </Card>
+      )}
+
+      {/* Marketplace Featured Boost Verification Queue */}
+      {boostRequests.length > 0 && (
+        <Card>
+          <CardHeader
+            title={
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                {locale === "bn"
+                  ? "মার্কেটপ্লেস ফিচার্ড বুস্ট যাচাই তালিকা"
+                  : "Marketplace Featured Boost Queue"}
+                <Badge tone={boostRequests.some((b) => b.status === "pending") ? "amber" : "emerald"}>
+                  {boostRequests.filter((b) => b.status === "pending").length} pending
+                </Badge>
+              </span>
+            }
+          />
+          <CardBody className="p-0">
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {boostRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[var(--ink-primary)]">
+                        {req.property_name} — Unit {req.unit_code}
+                      </p>
+                      <Badge
+                        tone={
+                          req.status === "approved"
+                            ? "emerald"
+                            : req.status === "rejected"
+                              ? "rose"
+                              : "amber"
+                        }
+                      >
+                        {req.status}
+                      </Badge>
+                      <Badge tone="blue">
+                        {req.package_code} · {formatBdt(req.amount_paisa, locale)}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-[var(--ink-muted)]">
+                      {req.landlord_name} · {req.payment_method.toUpperCase()} TrxID:{" "}
+                      <strong>{req.reference_no}</strong> · {formatDhakaDateTime(req.created_at, locale)}
+                    </p>
+                  </div>
+
+                  {req.status === "pending" && overview?.admin_role === "super_admin" && (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={reviewingBoostId === req.id}
+                        onClick={() => void handleReviewBoost(req.id, "approve")}
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        Feature (+{req.duration_days}d)
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={reviewingBoostId === req.id}
+                        onClick={() => void handleReviewBoost(req.id, "reject")}
                       >
                         <XCircle className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
                         Reject

@@ -206,12 +206,17 @@ export function createPublicAndCallbackRoutes(): Hono<{
     }
 
     const rawCity = (c.req.query("city") ?? "").trim().slice(0, 60);
+    const rawCategory = (c.req.query("category") ?? "").trim();
+    const validCategories = new Set(["family", "student_dorm", "bachelor", "sublet", "commercial"]);
+    const cleanCategory = validCategories.has(rawCategory) ? rawCategory : null;
+
     const supabase = createClient(c.env.SUPABASE_URL, c.env.SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false }
     });
 
     const { data, error } = await supabase.rpc("list_public_available_flats", {
-      p_city: rawCity || null
+      p_city: rawCity || null,
+      p_category: cleanCategory
     });
 
     if (error) {

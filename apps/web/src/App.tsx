@@ -136,7 +136,14 @@ function getInitialVerifyReceiptCode(): string | null {
 
 function getInitialExploreMode(): boolean {
   const path = window.location.pathname.toLowerCase();
-  return path === "/explore" || path === "/explore/" || path === "/flats" || path === "/flats/";
+  return (
+    path === "/explore" ||
+    path === "/explore/" ||
+    path === "/marketplace" ||
+    path === "/marketplace/" ||
+    path === "/flats" ||
+    path === "/flats/"
+  );
 }
 
 function getInitials(name: string, email?: string): string {

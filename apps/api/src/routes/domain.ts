@@ -1,6 +1,7 @@
 import {
   ActivateSubscriptionSchema,
   AddMaintenanceNoteSchema,
+  BOOST_CATALOG,
   CheckPaymentWarningsSchema,
   CreateDepositSchema,
   CreateExpenseRequestSchema,
@@ -22,6 +23,7 @@ import {
   RequestOtpSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
+  SubmitBoostRequestSchema,
   SubmitSubscriptionRenewalSchema,
   UpdateDepositSchema,
   UpdateObligationUtilitySchema,
@@ -2753,6 +2755,98 @@ export function createDomainRoutes(
     });
 
     return c.json({ ok: true, data: approved, tenant_id: tenantId, tenancy }, 200);
+  });
+
+  // 12b. Landlord Marketplace Featured Boost Requests (Server-priced from BOOST_CATALOG; Admin-verified)
+  r.get("/marketplace/boost-requests", async (c) => {
+    const { data, error } = await c.var.supabase
+      .from("listing_boost_requests")
+      .select("id, unit_id, property_id, package_code, duration_days, amount_paisa, payment_method, reference_no, status, admin_note, created_at, reviewed_at")
+      .order("created_at", { ascending: false })
+      .limit(30);
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_boost_requests", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: data ?? [], catalog: BOOST_CATALOG });
+  });
+
+  r.post("/marketplace/boost-requests", async (c) => {
+    const parsed = SubmitBoostRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Please select a boost package and enter a valid payment TrxID (min 4 chars).", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    const supabase = c.var.supabase;
+    const { data: unitRow, error: uErr } = await supabase
+      .from("units")
+      .select("id, property_id, unit_code, status, is_listed_public")
+      .eq("id", parsed.data.unit_id)
+      .maybeSingle();
+
+    if (uErr) {
+      const mapped = mapSafeDbError(uErr, "boost_lookup_unit", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    if (!unitRow) {
+      return c.json({ error: "Unit not found" }, 404);
+    }
+    if (unitRow.status !== "vacant") {
+      return c.json({ error: "Only vacant units can be boosted on the marketplace." }, 409);
+    }
+
+    // Automatically ensure the unit is publicly listed when boosting
+    if (!unitRow.is_listed_public) {
+      await supabase
+        .from("units")
+        .update({ is_listed_public: true })
+        .eq("id", unitRow.id);
+    }
+
+    const pkg = BOOST_CATALOG[parsed.data.package_code];
+    const { data: created, error } = await supabase
+      .from("listing_boost_requests")
+      .insert({
+        landlord_id: c.var.userId,
+        property_id: unitRow.property_id,
+        unit_id: unitRow.id,
+        package_code: pkg.code,
+        duration_days: pkg.duration_days,
+        amount_paisa: pkg.amount_paisa,
+        payment_method: parsed.data.payment_method,
+        reference_no: parsed.data.reference_no,
+        status: "pending"
+      })
+      .select("id, unit_id, package_code, duration_days, amount_paisa, payment_method, reference_no, status, created_at")
+      .single();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "submit_boost_request", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "listing_boost_request",
+      entity_id: created.id,
+      action: "submit_boost_request",
+      source: "ui",
+      after_data: {
+        unit_id: unitRow.id,
+        unit_code: unitRow.unit_code,
+        package_code: pkg.code,
+        amount_paisa: pkg.amount_paisa,
+        payment_method: parsed.data.payment_method,
+        reference_no: parsed.data.reference_no
+      }
+    });
+
+    return c.json({ ok: true, data: created }, 201);
   });
 
   // 13. Audit Logs (append-only)

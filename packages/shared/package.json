@@ -10,7 +10,8 @@
     "./money": "./src/money.ts",
     "./date": "./src/date.ts",
     "./phone": "./src/phone.ts",
-    "./subscription": "./src/subscription.ts"
+    "./subscription": "./src/subscription.ts",
+    "./marketplace": "./src/marketplace.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

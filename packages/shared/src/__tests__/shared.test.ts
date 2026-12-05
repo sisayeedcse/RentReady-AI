@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { getDhakaBillingMonthString, getDhakaDateString, isValidIsoCalendarDate } from "../date.js";
 import {
+  BOOST_CATALOG,
+  computeDistanceKmFromE6,
+  degreesToE6,
+  DHAKA_LANDMARK_PRESETS
+} from "../marketplace.js";
+import {
   addPaisa,
   bdtToPaisa,
   deriveObligationStatus,
@@ -22,7 +28,9 @@ import {
   RecordPaymentRequestSchema,
   RequestAccountClosureSchema,
   RequestOtpSchema,
+  ReviewBoostRequestSchema,
   ReviewSubscriptionRequestSchema,
+  SubmitBoostRequestSchema,
   SubmitPublicLeaseRequestSchema,
   SubmitSubscriptionRenewalSchema,
   UpdateDepositSchema,
@@ -363,6 +371,41 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
         applicant_phone: "01924112064",
         preferred_move_in: "2027-01-01"
       }).success
+    ).toBe(true);
+  });
+
+  it("validates Marketplace boost schemas, server-priced catalog, and zero-float GPS distance math", () => {
+    expect(BOOST_CATALOG.featured_7d.amount_paisa).toBe(19_900);
+    expect(BOOST_CATALOG.featured_30d.amount_paisa).toBe(49_900);
+    expect(BOOST_CATALOG.promo_pack_30d.amount_paisa).toBe(99_900);
+    expect(DHAKA_LANDMARK_PRESETS.length).toBeGreaterThanOrEqual(7);
+
+    expect(degreesToE6(23.8151)).toBe(23_815_100);
+    // Distance from Bashundhara to Dhanmondi is ~9.1 km
+    const km = computeDistanceKmFromE6(23_815_100, 90_425_500, 23_746_500, 90_376_000);
+    expect(km).toBeGreaterThan(7);
+    expect(km).toBeLessThan(12);
+    expect(computeDistanceKmFromE6(23_815_100, 90_425_500, 23_815_100, 90_425_500)).toBe(0);
+
+    expect(
+      SubmitBoostRequestSchema.safeParse({
+        unit_id: "11111111-1111-4111-8111-111111111111",
+        package_code: "featured_7d",
+        payment_method: "bkash",
+        reference_no: "BKBOOST123"
+      }).success
+    ).toBe(true);
+    expect(
+      SubmitBoostRequestSchema.safeParse({
+        unit_id: "11111111-1111-4111-8111-111111111111",
+        package_code: "featured_7d",
+        payment_method: "bkash",
+        reference_no: "x"
+      }).success
+    ).toBe(false);
+    expect(ReviewBoostRequestSchema.safeParse({ decision: "approve" }).success).toBe(true);
+    expect(
+      ReviewBoostRequestSchema.safeParse({ decision: "reject", admin_note: "Invalid TrxID" }).success
     ).toBe(true);
   });
 });

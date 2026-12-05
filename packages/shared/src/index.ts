@@ -4,3 +4,4 @@ export * from "./phone.js";
 export * from "./schemas/actions.js";
 export * from "./schemas/domain.js";
 export * from "./subscription.js";
+export * from "./marketplace.js";

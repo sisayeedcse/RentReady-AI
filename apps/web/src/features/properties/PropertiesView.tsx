@@ -1,6 +1,14 @@
+import {
+  BOOST_CATALOG,
+  type BoostPackageCode,
+  degreesToE6,
+  type ListingCategory,
+  MARKETPLACE_AMENITIES,
+  type MarketplaceAmenity
+} from "@rentready/shared/marketplace";
 import { addPaisa, bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
 import type { EvaluatedSubscription } from "@rentready/shared/subscription";
-import { Archive, Building2, Crown, Home, MapPin, Pencil, Plus } from "lucide-react";
+import { Archive, Building2, Crosshair, Crown, Home, MapPin, Pencil, Plus, Sparkles } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { MediaGallery } from "../../components/MediaGallery";
 import { Badge } from "../../components/ui/Badge";
@@ -24,6 +32,9 @@ interface PropertyRow {
   name: string;
   address: string;
   city: string;
+  area_name?: string | null;
+  lat_e6?: number | null;
+  lng_e6?: number | null;
 }
 
 interface UnitRow {
@@ -36,8 +47,40 @@ interface UnitRow {
   status: string;
   is_listed_public?: boolean;
   listing_description?: string | null;
+  listing_category?: ListingCategory | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  seats_available?: number | null;
+  available_from?: string | null;
+  amenities?: MarketplaceAmenity[] | null;
+  is_featured?: boolean;
+  featured_until?: string | null;
   properties: { name: string } | null;
 }
+
+interface BoostRequestRow {
+  id: string;
+  unit_id: string;
+  package_code: BoostPackageCode;
+  duration_days: number;
+  amount_paisa: number;
+  payment_method: string;
+  reference_no: string;
+  status: "pending" | "approved" | "rejected";
+  created_at: string;
+}
+
+const AMENITY_OPTION_LABELS: Record<MarketplaceAmenity, { en: string; bn: string }> = {
+  gas: { en: "Gas Line", bn: "গ্যাস" },
+  lift: { en: "Lift", bn: "লিফট" },
+  generator: { en: "Generator", bn: "জেনারেটর" },
+  wifi: { en: "Wi-Fi", bn: "ওয়াই-ফাই" },
+  parking: { en: "Parking", bn: "পার্কিং" },
+  cctv: { en: "CCTV", bn: "সিসিটিভি" },
+  furnished: { en: "Furnished", bn: "ফার্নিশড" },
+  female_only: { en: "Female Only", bn: "শুধু মহিলা" },
+  meal_included: { en: "Meals Incl.", bn: "খাবারসহ" }
+};
 
 export function PropertiesView({
   accessToken,
@@ -66,6 +109,9 @@ export function PropertiesView({
   const [propName, setPropName] = useState("");
   const [propAddress, setPropAddress] = useState("");
   const [propCity, setPropCity] = useState("Dhaka");
+  const [propArea, setPropArea] = useState("");
+  const [propLatE6, setPropLatE6] = useState<number | null>(null);
+  const [propLngE6, setPropLngE6] = useState<number | null>(null);
   const [selectedPropId, setSelectedPropId] = useState("");
   const [unitCode, setUnitCode] = useState("");
   const [floorLabel, setFloorLabel] = useState("");
@@ -77,6 +123,9 @@ export function PropertiesView({
   const [editPropName, setEditPropName] = useState("");
   const [editPropAddress, setEditPropAddress] = useState("");
   const [editPropCity, setEditPropCity] = useState("");
+  const [editPropArea, setEditPropArea] = useState("");
+  const [editPropLatE6, setEditPropLatE6] = useState<number | null>(null);
+  const [editPropLngE6, setEditPropLngE6] = useState<number | null>(null);
   const [confirmArchiveProp, setConfirmArchiveProp] = useState(false);
 
   // Edit Unit modal state
@@ -88,6 +137,20 @@ export function PropertiesView({
   const [editUnitStatus, setEditUnitStatus] = useState<"vacant" | "occupied" | "maintenance">("vacant");
   const [editUnitListedPublic, setEditUnitListedPublic] = useState(false);
   const [editUnitListingDesc, setEditUnitListingDesc] = useState("");
+  const [editUnitCategory, setEditUnitCategory] = useState<ListingCategory>("family");
+  const [editUnitBedrooms, setEditUnitBedrooms] = useState("");
+  const [editUnitBathrooms, setEditUnitBathrooms] = useState("");
+  const [editUnitSeats, setEditUnitSeats] = useState("");
+  const [editUnitAvailableFrom, setEditUnitAvailableFrom] = useState("");
+  const [editUnitAmenities, setEditUnitAmenities] = useState<MarketplaceAmenity[]>([]);
+
+  // Marketplace Boost modal state
+  const [boostRequests, setBoostRequests] = useState<BoostRequestRow[]>([]);
+  const [boostingUnit, setBoostingUnit] = useState<UnitRow | null>(null);
+  const [boostPkg, setBoostPkg] = useState<BoostPackageCode>("featured_7d");
+  const [boostMethod, setBoostMethod] = useState<"bkash" | "nagad" | "bank">("bkash");
+  const [boostRefNo, setBoostRefNo] = useState("");
+  const [pinningGps, setPinningGps] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,12 +158,16 @@ export function PropertiesView({
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [pRes, uRes] = await Promise.all([
+      const [pRes, uRes, bRes] = await Promise.all([
         apiFetch<{ data: PropertyRow[] }>("/api/properties", accessToken),
-        apiFetch<{ data: UnitRow[] }>("/api/units", accessToken)
+        apiFetch<{ data: UnitRow[] }>("/api/units", accessToken),
+        apiFetch<{ data: BoostRequestRow[] }>("/api/marketplace/boost-requests", accessToken).catch(
+          () => ({ data: [] })
+        )
       ]);
       setProperties(pRes.data);
       setUnits(uRes.data);
+      setBoostRequests(bRes.data ?? []);
       const firstId = pRes.data[0]?.id ?? "";
       if (firstId) {
         setSelectedPropId((prev) => prev || firstId);
@@ -116,6 +183,46 @@ export function PropertiesView({
     void load();
   }, [load]);
 
+  function captureCurrentGps(target: "create" | "edit") {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setError(
+        locale === "bn"
+          ? "এই ব্রাউজারে GPS সাপোর্ট নেই।"
+          : "GPS location is not available in this browser."
+      );
+      return;
+    }
+    setPinningGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = degreesToE6(pos.coords.latitude);
+        const lng = degreesToE6(pos.coords.longitude);
+        if (target === "create") {
+          setPropLatE6(lat);
+          setPropLngE6(lng);
+        } else {
+          setEditPropLatE6(lat);
+          setEditPropLngE6(lng);
+        }
+        setPinningGps(false);
+        onToast?.(
+          locale === "bn"
+            ? "GPS লোকেশন পিন করা হয়েছে (Near Me সার্চে দেখাবে)!"
+            : "GPS location pinned for Near Me marketplace search!"
+        );
+      },
+      () => {
+        setPinningGps(false);
+        setError(
+          locale === "bn"
+            ? "GPS অনুমতি পাওয়া যায়নি।"
+            : "Could not read GPS location permission."
+        );
+      },
+      { enableHighAccuracy: false, timeout: 8000 }
+    );
+  }
+
   async function addProperty(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
@@ -126,12 +233,18 @@ export function PropertiesView({
         body: JSON.stringify({
           name: propName,
           address: propAddress,
-          city: propCity.trim() || "Dhaka"
+          city: propCity.trim() || "Dhaka",
+          area_name: propArea.trim() || null,
+          lat_e6: propLatE6,
+          lng_e6: propLngE6
         })
       });
       setPropName("");
       setPropAddress("");
       setPropCity("Dhaka");
+      setPropArea("");
+      setPropLatE6(null);
+      setPropLngE6(null);
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন বাড়ি যুক্ত হয়েছে!" : "Property added!");
       await load();
@@ -153,7 +266,10 @@ export function PropertiesView({
         body: JSON.stringify({
           name: editPropName,
           address: editPropAddress,
-          city: editPropCity.trim() || "Dhaka"
+          city: editPropCity.trim() || "Dhaka",
+          area_name: editPropArea.trim() || null,
+          lat_e6: editPropLatE6,
+          lng_e6: editPropLngE6
         })
       });
       setEditingProperty(null);
@@ -232,6 +348,15 @@ export function PropertiesView({
       const parsedSqft = editUnitSizeSqft.trim()
         ? Number.parseInt(editUnitSizeSqft.trim(), 10)
         : null;
+      const parsedBeds = editUnitBedrooms.trim()
+        ? Number.parseInt(editUnitBedrooms.trim(), 10)
+        : null;
+      const parsedBaths = editUnitBathrooms.trim()
+        ? Number.parseInt(editUnitBathrooms.trim(), 10)
+        : null;
+      const parsedSeats = editUnitSeats.trim()
+        ? Number.parseInt(editUnitSeats.trim(), 10)
+        : null;
       await apiFetch(`/api/units/${editingUnit.id}`, accessToken, {
         method: "PATCH",
         body: JSON.stringify({
@@ -241,11 +366,47 @@ export function PropertiesView({
           default_rent_paisa: bdtToPaisa(editUnitRentBdt),
           status: editUnitStatus,
           is_listed_public: editUnitStatus === "vacant" ? editUnitListedPublic : false,
-          listing_description: editUnitListingDesc.trim() || null
+          listing_description: editUnitListingDesc.trim() || null,
+          listing_category: editUnitCategory,
+          bedrooms: parsedBeds !== null && !Number.isNaN(parsedBeds) ? parsedBeds : null,
+          bathrooms: parsedBaths !== null && !Number.isNaN(parsedBaths) ? parsedBaths : null,
+          seats_available: parsedSeats && parsedSeats > 0 ? parsedSeats : null,
+          available_from: editUnitAvailableFrom.trim() || null,
+          amenities: editUnitAmenities
         })
       });
       setEditingUnit(null);
       onToast?.(locale === "bn" ? "ফ্ল্যাটের তথ্য আপডেট হয়েছে!" : "Unit updated!");
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function submitBoostRequest(e: React.FormEvent) {
+    e.preventDefault();
+    if (!boostingUnit) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await apiFetch("/api/marketplace/boost-requests", accessToken, {
+        method: "POST",
+        body: JSON.stringify({
+          unit_id: boostingUnit.id,
+          package_code: boostPkg,
+          payment_method: boostMethod,
+          reference_no: boostRefNo.trim()
+        })
+      });
+      setBoostingUnit(null);
+      setBoostRefNo("");
+      onToast?.(
+        locale === "bn"
+          ? "ফিচার্ড বুস্ট আবেদন জমা হয়েছে! অ্যাডমিন যাচাই করলে শীর্ষে দেখাবে।"
+          : "Featured boost request submitted! Admin will verify your TrxID shortly."
+      );
       await load();
     } catch (err) {
       setError(toFriendlyError(err, locale));
@@ -471,6 +632,9 @@ export function PropertiesView({
                           setEditPropName(p.name);
                           setEditPropAddress(p.address);
                           setEditPropCity(p.city);
+                          setEditPropArea(p.area_name ?? "");
+                          setEditPropLatE6(p.lat_e6 ?? null);
+                          setEditPropLngE6(p.lng_e6 ?? null);
                           setConfirmArchiveProp(false);
                         }}
                         aria-label={
@@ -578,6 +742,12 @@ export function PropertiesView({
                             );
                             setEditUnitListedPublic(Boolean(u.is_listed_public));
                             setEditUnitListingDesc(u.listing_description ?? "");
+                            setEditUnitCategory(u.listing_category ?? "family");
+                            setEditUnitBedrooms(u.bedrooms != null ? String(u.bedrooms) : "");
+                            setEditUnitBathrooms(u.bathrooms != null ? String(u.bathrooms) : "");
+                            setEditUnitSeats(u.seats_available != null ? String(u.seats_available) : "");
+                            setEditUnitAvailableFrom(u.available_from ?? "");
+                            setEditUnitAmenities(Array.isArray(u.amenities) ? u.amenities : []);
                           }}
                           aria-label={
                             locale === "bn"
@@ -599,6 +769,40 @@ export function PropertiesView({
                         {formatBdt(u.default_rent_paisa, locale)}
                       </span>
                     </div>
+                    {!isOccupied && !isMaint && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5">
+                        {u.is_featured && (!u.featured_until || Date.parse(u.featured_until) > Date.now()) ? (
+                          <Badge tone="amber">
+                            <Sparkles className="mr-0.5 inline h-3 w-3" aria-hidden="true" />
+                            {locale === "bn" ? "ফিচার্ড চালু" : "Featured Active"}
+                          </Badge>
+                        ) : boostRequests.some((b) => b.unit_id === u.id && b.status === "pending") ? (
+                          <Badge tone="blue">
+                            {locale === "bn" ? "বুস্ট যাচাই হচ্ছে" : "Boost Pending"}
+                          </Badge>
+                        ) : u.is_listed_public ? (
+                          <Badge tone="emerald">
+                            {locale === "bn" ? "মার্কেটপ্লেসে লাইভ" : "Live on Marketplace"}
+                          </Badge>
+                        ) : (
+                          <span className="text-[11px] text-[var(--ink-muted)]">
+                            {locale === "bn" ? "মার্কেটপ্লেসে নেই" : "Not listed publicly"}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setBoostingUnit(u);
+                            setBoostPkg("featured_7d");
+                            setBoostRefNo("");
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                        >
+                          <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          {locale === "bn" ? "বুস্ট করুন" : "Boost Listing"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -656,17 +860,46 @@ export function PropertiesView({
             />
           </Field>
 
-          <Field
-            id="prop-city-input"
-            label={locale === "bn" ? "শহর" : "City"}
-          >
-            <Input
-              id="prop-city-input"
-              value={propCity}
-              onChange={(e) => setPropCity(e.target.value)}
-              placeholder="Dhaka"
-            />
-          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field id="prop-area-input" label={locale === "bn" ? "এলাকা / ল্যান্ডমার্ক" : "Area / Landmark"}>
+              <Input
+                id="prop-area-input"
+                value={propArea}
+                onChange={(e) => setPropArea(e.target.value)}
+                placeholder={locale === "bn" ? "যেমন: বসুন্ধরা, মিরপুর, ধানমন্ডি" : "e.g. Bashundhara, Mirpur"}
+              />
+            </Field>
+            <Field id="prop-city-input" label={locale === "bn" ? "শহর" : "City"}>
+              <Input
+                id="prop-city-input"
+                value={propCity}
+                onChange={(e) => setPropCity(e.target.value)}
+                placeholder="Dhaka"
+              />
+            </Field>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs">
+            <span className="text-[var(--ink-secondary)]">
+              {propLatE6 != null && propLngE6 != null
+                ? locale === "bn"
+                  ? "GPS লোকেশন পিন করা আছে ✓"
+                  : "GPS location pinned ✓"
+                : locale === "bn"
+                  ? "Near Me সার্চের জন্য GPS পিন (ঐচ্ছিক)"
+                  : "Pin GPS for Near Me search (optional)"}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              loading={pinningGps}
+              onClick={() => captureCurrentGps("create")}
+            >
+              <Crosshair className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+              {locale === "bn" ? "GPS পিন" : "Pin GPS"}
+            </Button>
+          </div>
 
           <div className="flex justify-end gap-2 pt-2">
             <Button variant="secondary" onClick={() => setOpenModal("none")}>
@@ -831,13 +1064,44 @@ export function PropertiesView({
                 onChange={(e) => setEditPropAddress(e.target.value)}
               />
             </Field>
-            <Field id="edit-prop-city" label={locale === "bn" ? "শহর" : "City"}>
-              <Input
-                id="edit-prop-city"
-                value={editPropCity}
-                onChange={(e) => setEditPropCity(e.target.value)}
-              />
-            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="edit-prop-area" label={locale === "bn" ? "এলাকা / ল্যান্ডমার্ক" : "Area / Landmark"}>
+                <Input
+                  id="edit-prop-area"
+                  value={editPropArea}
+                  onChange={(e) => setEditPropArea(e.target.value)}
+                  placeholder="Bashundhara, Mirpur..."
+                />
+              </Field>
+              <Field id="edit-prop-city" label={locale === "bn" ? "শহর" : "City"}>
+                <Input
+                  id="edit-prop-city"
+                  value={editPropCity}
+                  onChange={(e) => setEditPropCity(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs">
+              <span className="text-[var(--ink-secondary)]">
+                {editPropLatE6 != null && editPropLngE6 != null
+                  ? locale === "bn"
+                    ? "GPS লোকেশন পিন করা আছে ✓"
+                    : "GPS location pinned ✓"
+                  : locale === "bn"
+                    ? "Near Me সার্চের জন্য GPS পিন (ঐচ্ছিক)"
+                    : "Pin GPS for Near Me search (optional)"}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                loading={pinningGps}
+                onClick={() => captureCurrentGps("edit")}
+              >
+                <Crosshair className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                {locale === "bn" ? "GPS পিন" : "Pin GPS"}
+              </Button>
+            </div>
 
             <div className="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
               {!confirmArchiveProp ? (
@@ -1001,22 +1265,119 @@ export function PropertiesView({
                   </span>
                 </label>
                 {editUnitListedPublic && (
-                  <Field
-                    id="edit-unit-listing-desc"
-                    label={locale === "bn" ? "ফ্ল্যাটের সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Listing Highlights (Optional)"}
-                  >
-                    <Input
+                  <div className="space-y-3 border-t border-emerald-200/80 pt-2.5">
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <Field
+                        id="edit-unit-category"
+                        label={locale === "bn" ? "ভাড়ার ধরন" : "Listing Category"}
+                      >
+                        <Select
+                          id="edit-unit-category"
+                          value={editUnitCategory}
+                          onChange={(e) => setEditUnitCategory(e.target.value as ListingCategory)}
+                        >
+                          <option value="family">{locale === "bn" ? "ফ্যামিলি ফ্ল্যাট" : "Family Flat"}</option>
+                          <option value="student_dorm">{locale === "bn" ? "ছাত্রাবাস / মেস / সিট" : "Student Dorm / Mess"}</option>
+                          <option value="bachelor">{locale === "bn" ? "ব্যাচেলর ফ্ল্যাট" : "Bachelor Flat"}</option>
+                          <option value="sublet">{locale === "bn" ? "সাবলেট রুম" : "Sublet Room"}</option>
+                          <option value="commercial">{locale === "bn" ? "অফিস / দোকান" : "Commercial / Shop"}</option>
+                        </Select>
+                      </Field>
+                      <Field
+                        id="edit-unit-avail-from"
+                        label={locale === "bn" ? "কবে থেকে খালি" : "Available From"}
+                      >
+                        <Input
+                          id="edit-unit-avail-from"
+                          type="date"
+                          value={editUnitAvailableFrom}
+                          onChange={(e) => setEditUnitAvailableFrom(e.target.value)}
+                        />
+                      </Field>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <Field id="edit-unit-beds" label={locale === "bn" ? "বেডরুম" : "Beds"}>
+                        <Input
+                          id="edit-unit-beds"
+                          type="number"
+                          min="0"
+                          max="20"
+                          value={editUnitBedrooms}
+                          onChange={(e) => setEditUnitBedrooms(e.target.value)}
+                          placeholder="3"
+                        />
+                      </Field>
+                      <Field id="edit-unit-baths" label={locale === "bn" ? "বাথরুম" : "Baths"}>
+                        <Input
+                          id="edit-unit-baths"
+                          type="number"
+                          min="0"
+                          max="20"
+                          value={editUnitBathrooms}
+                          onChange={(e) => setEditUnitBathrooms(e.target.value)}
+                          placeholder="2"
+                        />
+                      </Field>
+                      <Field id="edit-unit-seats" label={locale === "bn" ? "সিট (মেস)" : "Seats (Dorm)"}>
+                        <Input
+                          id="edit-unit-seats"
+                          type="number"
+                          min="1"
+                          max="50"
+                          value={editUnitSeats}
+                          onChange={(e) => setEditUnitSeats(e.target.value)}
+                          placeholder="2"
+                        />
+                      </Field>
+                    </div>
+
+                    <div>
+                      <p className="mb-1.5 text-[11px] font-bold text-emerald-950">
+                        {locale === "bn" ? "সুবিধাসমূহ নির্বাচন করুন" : "Amenities & Facilities"}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {MARKETPLACE_AMENITIES.map((am) => {
+                          const active = editUnitAmenities.includes(am);
+                          return (
+                            <button
+                              key={am}
+                              type="button"
+                              onClick={() =>
+                                setEditUnitAmenities((prev) =>
+                                  prev.includes(am) ? prev.filter((x) => x !== am) : [...prev, am]
+                                )
+                              }
+                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                                active
+                                  ? "border-[#046c4e] bg-[#046c4e] text-white"
+                                  : "border-emerald-300 bg-white text-emerald-950 hover:bg-emerald-100"
+                              }`}
+                            >
+                              {locale === "bn" ? AMENITY_OPTION_LABELS[am].bn : AMENITY_OPTION_LABELS[am].en}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <Field
                       id="edit-unit-listing-desc"
-                      maxLength={500}
-                      value={editUnitListingDesc}
-                      onChange={(e) => setEditUnitListingDesc(e.target.value)}
-                      placeholder={
-                        locale === "bn"
-                          ? "যেমন: ৩ বেড, ২ বাথ, দক্ষিণমুখী, লিফট ও গ্যাস আছে"
-                          : "e.g. 3 Bed, 2 Bath, South-facing, Lift & Gas available"
-                      }
-                    />
-                  </Field>
+                      label={locale === "bn" ? "ফ্ল্যাটের সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Listing Highlights (Optional)"}
+                    >
+                      <Input
+                        id="edit-unit-listing-desc"
+                        maxLength={500}
+                        value={editUnitListingDesc}
+                        onChange={(e) => setEditUnitListingDesc(e.target.value)}
+                        placeholder={
+                          locale === "bn"
+                            ? "যেমন: ৩ বেড, ২ বাথ, দক্ষিণমুখী, লিফট ও গ্যাস আছে"
+                            : "e.g. 3 Bed, 2 Bath, South-facing, Lift & Gas available"
+                        }
+                      />
+                    </Field>
+                  </div>
                 )}
               </div>
             )}
@@ -1036,6 +1397,107 @@ export function PropertiesView({
               entityId={editingUnit.id}
               onToast={onToast}
             />
+          </form>
+        )}
+      </Modal>
+
+      {/* MARKETPLACE BOOST MODAL */}
+      <Modal
+        open={Boolean(boostingUnit)}
+        onClose={() => setBoostingUnit(null)}
+        titleId="boost-unit-modal-title"
+        maxWidth="max-w-md"
+        closeLabel={locale === "bn" ? "বন্ধ করুন" : "Close dialog"}
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-amber-600" aria-hidden="true" />
+            {locale === "bn" ? "মার্কেটপ্লেস ফিচার্ড বুস্ট" : "Boost Listing on Marketplace"}
+          </span>
+        }
+      >
+        {boostingUnit && (
+          <form onSubmit={submitBoostRequest} className="space-y-4">
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-950">
+              <p className="font-bold">
+                {boostingUnit.properties?.name} —{" "}
+                {locale === "bn" ? `ফ্ল্যাট ${boostingUnit.unit_code}` : `Unit ${boostingUnit.unit_code}`}
+              </p>
+              <p className="mt-0.5 opacity-90">
+                {locale === "bn"
+                  ? "বুস্ট করলে ফ্ল্যাটটি /explore মার্কেটপ্লেসের শীর্ষে ফিচার্ড ব্যাজসহ দেখাবে।"
+                  : "Boosting pins your listing to the top of /explore with a Featured Verified badge."}
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              {(Object.keys(BOOST_CATALOG) as BoostPackageCode[]).map((code) => {
+                const pkg = BOOST_CATALOG[code];
+                const active = boostPkg === code;
+                return (
+                  <button
+                    key={code}
+                    type="button"
+                    onClick={() => setBoostPkg(code)}
+                    className={`flex w-full cursor-pointer items-start justify-between gap-2 rounded-xl border-2 p-3 text-left transition-colors ${
+                      active
+                        ? "border-[#046c4e] bg-emerald-50/70"
+                        : "border-[var(--border-default)] bg-[var(--bg-surface)] hover:border-[#046c4e]/50"
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-extrabold text-[var(--ink-primary)]">
+                        {locale === "bn" ? pkg.label_bn : pkg.label_en}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                        {locale === "bn" ? pkg.tagline_bn : pkg.tagline_en}
+                      </p>
+                    </div>
+                    <span className="tabular-nums shrink-0 text-sm font-extrabold text-[#046c4e]">
+                      {formatBdt(pkg.amount_paisa, locale)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="boost-method" label={locale === "bn" ? "পেমেন্ট মাধ্যম" : "Payment Method"}>
+                <Select
+                  id="boost-method"
+                  value={boostMethod}
+                  onChange={(e) => setBoostMethod(e.target.value as "bkash" | "nagad" | "bank")}
+                >
+                  <option value="bkash">bKash</option>
+                  <option value="nagad">Nagad</option>
+                  <option value="bank">Bank Transfer</option>
+                </Select>
+              </Field>
+              <Field
+                id="boost-ref"
+                label={locale === "bn" ? "TrxID / রেফারেন্স" : "Payment TrxID"}
+                required
+              >
+                <Input
+                  id="boost-ref"
+                  required
+                  minLength={4}
+                  maxLength={80}
+                  value={boostRefNo}
+                  onChange={(e) => setBoostRefNo(e.target.value)}
+                  placeholder="e.g. BK8X91M2"
+                />
+              </Field>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setBoostingUnit(null)}>
+                {t(locale, "cancel")}
+              </Button>
+              <Button type="submit" variant="primary" loading={saving}>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                {locale === "bn" ? "বুস্ট আবেদন জমা দিন" : "Submit Boost Request"}
+              </Button>
+            </div>
           </form>
         )}
       </Modal>
