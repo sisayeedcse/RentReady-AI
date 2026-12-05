@@ -1,5 +1,6 @@
 import { getDhakaDateString } from "@rentready/shared/date";
 import { isBanglalinkPrefix, normalizeBdPhone } from "@rentready/shared/phone";
+import type { EvaluatedSubscription } from "@rentready/shared/subscription";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -29,6 +30,13 @@ export interface ProfileData {
   phone_e164: string | null;
   preferred_lang?: Locale;
   phone_verified_at?: string | null;
+  plan_tier?: "free" | "pro" | "multi_building";
+  subscription_started_at?: string | null;
+  subscription_expires_at?: string | null;
+  subscription?: EvaluatedSubscription | null;
+  nid_status?: "unverified" | "verified_hashed" | "verified_ec";
+  nid_last4?: string | null;
+  nid_verified_at?: string | null;
   closure_requested_at?: string | null;
 }
 

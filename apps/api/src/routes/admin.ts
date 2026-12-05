@@ -105,7 +105,8 @@ export function createAdminRoutes(): Hono<{
 
     const { data, error } = await c.var.supabase.rpc("update_landlord_plan_admin", {
       p_target_landlord_id: idParsed.data,
-      p_plan_tier: bodyParsed.data.plan_tier
+      p_plan_tier: bodyParsed.data.plan_tier,
+      p_duration_days: bodyParsed.data.duration_days ?? 30
     });
 
     if (error) {

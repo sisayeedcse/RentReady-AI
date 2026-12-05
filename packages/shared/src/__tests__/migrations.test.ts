@@ -15,6 +15,10 @@ const platformOpsSql = readFileSync(
   resolve(MIGRATIONS_DIR, "20261201000008_platform_ops_and_applink_callbacks.sql"),
   "utf8"
 );
+const subNidListingsSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261205000009_subscriptions_nid_listings.sql"),
+  "utf8"
+);
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -90,5 +94,19 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(platformOpsSql).toContain("generate_monthly_obligations_scheduled");
     expect(platformOpsSql).toContain("get_platform_admin_overview");
     expect(platformOpsSql).toContain("update_landlord_plan_admin");
+  });
+
+  it("enforces zero-float, 100% RLS, PDPA hashed NID (no raw NID/photo columns), and 30-day subscription RPCs in Migration 009", () => {
+    expect(subNidListingsSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(subNidListingsSql).toContain("ALTER TABLE public.lease_requests ENABLE ROW LEVEL SECURITY;");
+    expect(subNidListingsSql).toContain("FOREIGN KEY (unit_id, landlord_id) REFERENCES public.units(id, landlord_id)");
+    expect(subNidListingsSql).toContain("subscription_expires_at");
+    expect(subNidListingsSql).toContain("nid_hash");
+    expect(subNidListingsSql).toContain("nid_last4");
+    expect(subNidListingsSql).not.toMatch(/\b(nid_number|raw_nid|nid_photo)\b/i);
+    expect(subNidListingsSql).toContain("activate_landlord_subscription");
+    expect(subNidListingsSql).toContain("list_public_available_flats");
+    expect(subNidListingsSql).toContain("submit_public_lease_request");
+    expect(subNidListingsSql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 });

@@ -1,4 +1,5 @@
 import {
+  ActivateSubscriptionSchema,
   AddMaintenanceNoteSchema,
   CheckPaymentWarningsSchema,
   CreateDepositSchema,
@@ -9,6 +10,8 @@ import {
   CreateTenantSchema,
   CreateUnitSchema,
   EndTenancySchema,
+  evaluateSubscriptionStatus,
+  FREE_PLAN_MAX_UNITS,
   GenerateObligationsSchema,
   isBanglalinkPrefix,
   normalizeBdPhone,
@@ -93,32 +96,93 @@ export function createDomainRoutes(
     keyBy: "user_or_ip"
   });
 
-  // 0. Landlord Profile (RLS: id = auth.uid())
+  // 0. Landlord Profile + Computed Subscription Lifecycle (RLS: id = auth.uid())
   r.get("/profile", async (c) => {
-    const { data, error } = await c.var.supabase
-      .from("profiles")
-      .select(
-        "id, full_name, phone_e164, preferred_lang, phone_verified_at, account_status, closure_requested_at, created_at, updated_at"
-      )
-      .eq("id", c.var.userId)
-      .maybeSingle();
+    const [profileRes, unitCountRes] = await Promise.all([
+      c.var.supabase
+        .from("profiles")
+        .select(
+          "id, full_name, phone_e164, preferred_lang, phone_verified_at, plan_tier, subscription_started_at, subscription_expires_at, nid_status, nid_last4, nid_verified_at, account_status, closure_requested_at, created_at, updated_at"
+        )
+        .eq("id", c.var.userId)
+        .maybeSingle(),
+      c.var.supabase.from("units").select("id", { count: "exact", head: true })
+    ]);
 
-    if (error) {
-      const mapped = mapSafeDbError(error, "get_profile", c.var.requestId);
+    if (profileRes.error) {
+      const mapped = mapSafeDbError(profileRes.error, "get_profile", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
 
+    const row = profileRes.data ?? {
+      id: c.var.userId,
+      full_name: "",
+      phone_e164: null,
+      preferred_lang: "bn",
+      phone_verified_at: null,
+      plan_tier: "free",
+      subscription_started_at: null,
+      subscription_expires_at: null,
+      nid_status: "unverified",
+      nid_last4: null,
+      nid_verified_at: null,
+      account_status: "active",
+      closure_requested_at: null
+    };
+
+    const subscription = evaluateSubscriptionStatus({
+      planTier: row.plan_tier,
+      subscriptionStartedAt: row.subscription_started_at,
+      subscriptionExpiresAt: row.subscription_expires_at,
+      unitCount: unitCountRes.count ?? 0
+    });
+
     return c.json({
-      data: data ?? {
-        id: c.var.userId,
-        full_name: "",
-        phone_e164: null,
-        preferred_lang: "bn",
-        phone_verified_at: null,
-        account_status: "active",
-        closure_requested_at: null
+      data: {
+        ...row,
+        subscription
       }
     });
+  });
+
+  // 0b. Self-Service 30-Day Pro / Multi-Building Subscription Activation & Renewal
+  r.post("/subscription/activate", async (c) => {
+    const parsed = ActivateSubscriptionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Invalid subscription payload", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    const { data, error } = await c.var.supabase.rpc("activate_landlord_subscription", {
+      p_plan_tier: parsed.data.plan_tier,
+      p_duration_days: parsed.data.duration_days,
+      p_payment_ref: parsed.data.payment_ref ?? null
+    });
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "activate_subscription", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const unitCountRes = await c.var.supabase
+      .from("units")
+      .select("id", { count: "exact", head: true });
+    const rpcData = data as {
+      plan_tier?: string;
+      subscription_started_at?: string | null;
+      subscription_expires_at?: string | null;
+    } | null;
+
+    const subscription = evaluateSubscriptionStatus({
+      planTier: rpcData?.plan_tier ?? parsed.data.plan_tier,
+      subscriptionStartedAt: rpcData?.subscription_started_at ?? null,
+      subscriptionExpiresAt: rpcData?.subscription_expires_at ?? null,
+      unitCount: unitCountRes.count ?? 0
+    });
+
+    return c.json({ data: rpcData, subscription }, 200);
   });
 
   r.patch("/profile", async (c) => {
@@ -365,6 +429,40 @@ export function createDomainRoutes(
     }
 
     const supabase = c.var.supabase;
+    // Enforce Free Plan (1–2 flats) & time-based 30-day Pro subscription cap deterministically
+    const [profileSubRes, unitCountRes] = await Promise.all([
+      supabase
+        .from("profiles")
+        .select("plan_tier, subscription_started_at, subscription_expires_at")
+        .eq("id", c.var.userId)
+        .maybeSingle(),
+      supabase.from("units").select("id", { count: "exact", head: true })
+    ]);
+
+    const sub = evaluateSubscriptionStatus({
+      planTier: profileSubRes.data?.plan_tier ?? "free",
+      subscriptionStartedAt: profileSubRes.data?.subscription_started_at ?? null,
+      subscriptionExpiresAt: profileSubRes.data?.subscription_expires_at ?? null,
+      unitCount: unitCountRes.count ?? 0
+    });
+
+    if (!sub.can_add_unit) {
+      const errorMsg =
+        sub.status === "expired"
+          ? "Your 30-day Pro subscription has expired. Renew your plan to add more flats."
+          : sub.effective_tier === "free"
+            ? `Free Plan is limited to ${FREE_PLAN_MAX_UNITS} flats. Upgrade to the 30-day Pro Plan (৳350/30 days) to manage 3 or more flats.`
+            : `Your current plan limit of ${sub.unit_limit} flats has been reached. Upgrade to Multi-Building for unlimited flats.`;
+      return c.json(
+        {
+          error: errorMsg,
+          code: "PLAN_LIMIT_REACHED",
+          subscription: sub
+        },
+        403
+      );
+    }
+
     // Explicitly verify caller owns the target property
     const { data: ownedProp } = await supabase
       .from("properties")

@@ -1,7 +1,9 @@
+import type { EvaluatedSubscription } from "@rentready/shared/subscription";
 import type { Session } from "@supabase/supabase-js";
 import {
   Building2,
   Calendar,
+  Crown,
   Eye,
   EyeOff,
   FileText,
@@ -11,9 +13,12 @@ import {
   LogOut,
   Menu,
   Mic,
+  Moon,
   Settings,
   ShieldCheck,
   Sparkles,
+  Sun,
+  Type,
   Users,
   Wallet,
   WifiOff,
@@ -76,6 +81,11 @@ const ApplinkOtpModal = lazy(() =>
     default: m.ApplinkOtpModal
   }))
 );
+const SubscriptionModal = lazy(() =>
+  import("./features/settings/SubscriptionModal").then((m) => ({
+    default: m.SubscriptionModal
+  }))
+);
 const VerifyReceiptView = lazy(() =>
   import("./features/finance/VerifyReceiptView").then((m) => ({
     default: m.VerifyReceiptView
@@ -132,6 +142,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const SIMPLE_MODE_KEY = "rentready_simple_mode";
+const THEME_KEY = "rentready_theme";
+const FONT_SCALE_KEY = "rentready_font_scale";
 
 function readInitialSimpleMode(): boolean {
   try {
@@ -141,8 +153,26 @@ function readInitialSimpleMode(): boolean {
   }
 }
 
+function readInitialTheme(): "light" | "dark" {
+  try {
+    return window.localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light";
+  } catch {
+    return "light";
+  }
+}
+
+function readInitialLargeText(): boolean {
+  try {
+    return window.localStorage.getItem(FONT_SCALE_KEY) === "large";
+  } catch {
+    return false;
+  }
+}
+
 export function App() {
   const [locale, setLocale] = useState<Locale>("bn");
+  const [theme, setTheme] = useState<"light" | "dark">(readInitialTheme);
+  const [largeText, setLargeText] = useState<boolean>(readInitialLargeText);
   const [simpleMode, setSimpleMode] = useState<boolean>(readInitialSimpleMode);
   const [isOffline, setIsOffline] = useState<boolean>(
     typeof navigator !== "undefined" ? !navigator.onLine : false
@@ -160,6 +190,8 @@ export function App() {
   const [verifyCode, setVerifyCode] = useState<string | null>(getInitialVerifyReceiptCode);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [subscription, setSubscription] = useState<EvaluatedSubscription | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
   const [phoneVerifiedAt, setPhoneVerifiedAt] = useState<string | null>(null);
@@ -186,6 +218,32 @@ export function App() {
         ? "RentReady — ডিজিটাল বাড়িভাড়া খাতা ও হিসাবরক্ষক"
         : "RentReady — Smart Rental Property Ledger";
   }, [locale]);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_KEY, theme);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.dataset.fontScale = largeText ? "large" : "normal";
+    try {
+      window.localStorage.setItem(FONT_SCALE_KEY, largeText ? "large" : "normal");
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, [largeText]);
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === "dark" ? "light" : "dark"));
+  }, []);
+
+  const toggleLargeText = useCallback(() => {
+    setLargeText((prev) => !prev);
+  }, []);
 
   useEffect(() => {
     const onOnline = () => setIsOffline(false);
@@ -243,12 +301,29 @@ export function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  const refreshProfile = useCallback(
+    async (tokenOverride?: string) => {
+      const tok = tokenOverride ?? session?.access_token;
+      if (!tok) return;
+      try {
+        const res = await apiFetch<{ data: ProfileData }>("/api/profile", tok);
+        if (res.data?.subscription) {
+          setSubscription(res.data.subscription);
+        }
+      } catch {
+        // Ignore background refresh error
+      }
+    },
+    [session?.access_token]
+  );
+
   useEffect(() => {
     const token = session?.access_token;
     if (!token) {
       setProfileName(null);
       setProfilePhone("");
       setPhoneVerifiedAt(null);
+      setSubscription(null);
       setIsPlatformAdmin(false);
       return;
     }
@@ -266,6 +341,7 @@ export function App() {
         }
         setProfilePhone(resolvedPhone);
         setPhoneVerifiedAt(res.data?.phone_verified_at ?? null);
+        setSubscription(res.data?.subscription ?? null);
         setClosureRequestedAt(res.data?.closure_requested_at ?? null);
         if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
           setLocale(res.data.preferred_lang);
@@ -612,6 +688,44 @@ export function App() {
 
         {/* Sidebar Footer: Account + Legal + Sign Out */}
         <div className="border-t border-[var(--border-subtle)] p-3 space-y-2.5">
+          {subscription && (
+            <button
+              type="button"
+              onClick={() => setSubscriptionOpen(true)}
+              className={`mb-2 flex w-full cursor-pointer items-center justify-between rounded-lg border px-2.5 py-2 text-left text-[11px] font-semibold transition-colors ${
+                subscription.status === "expired" || !subscription.can_add_unit
+                  ? "border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100"
+                  : "border-[var(--border-subtle)] bg-white text-[var(--ink-secondary)] hover:border-[#046c4e] hover:text-[#046c4e]"
+              }`}
+            >
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <Crown className="h-3.5 w-3.5 shrink-0 text-[#046c4e]" aria-hidden="true" />
+                <span className="truncate">
+                  {subscription.plan_tier === "free"
+                    ? locale === "bn"
+                      ? `ফ্রি (${subscription.unit_count}/${subscription.unit_limit} ফ্ল্যাট)`
+                      : `Free (${subscription.unit_count}/${subscription.unit_limit} flats)`
+                    : subscription.status === "expired"
+                      ? locale === "bn"
+                        ? "প্রো মেয়াদ শেষ"
+                        : "Pro Expired"
+                      : locale === "bn"
+                        ? `প্রো · ${subscription.days_remaining ?? 30} দিন`
+                        : `Pro · ${subscription.days_remaining ?? 30}d left`}
+                </span>
+              </span>
+              <span className="shrink-0 font-bold text-[#046c4e]">
+                {subscription.plan_tier === "free"
+                  ? locale === "bn"
+                    ? "আপগ্রেড"
+                    : "Upgrade"
+                  : locale === "bn"
+                    ? "রিনিউ"
+                    : "Renew"}
+              </span>
+            </button>
+          )}
+
           <div className="flex items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-white px-2.5 py-2">
             <button
               type="button"
@@ -738,8 +852,8 @@ export function App() {
                     ? "পূর্ণ মোডে ফিরে যান"
                     : "Switch to Full Mode"
                   : locale === "bn"
-                    ? "সহজ বাড়িওয়ালা মোড চালু করুন"
-                    : "Switch to Simple Landlord Mode"
+                    ? "সিনিয়র-ফ্রেন্ডলি সহজ মোড চালু করুন"
+                    : "Switch to Senior-Friendly Easy Mode"
               }
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
@@ -750,7 +864,7 @@ export function App() {
                     : "Full"
                   : locale === "bn"
                     ? "সহজ মোড"
-                    : "Simple"}
+                    : "Easy Mode"}
               </span>
             </Button>
             {!simpleMode && tab !== "voice" && (
@@ -758,12 +872,38 @@ export function App() {
                 variant="subtle"
                 size="sm"
                 onClick={() => selectTab("voice")}
-                className="hidden sm:inline-flex"
+                className="hidden lg:inline-flex"
               >
                 <Mic className="h-3.5 w-3.5" aria-hidden="true" />
                 {t(locale, "navVoice")}
               </Button>
             )}
+            <Button
+              variant={largeText ? "primary" : "secondary"}
+              size="sm"
+              className="hidden sm:inline-flex"
+              onClick={toggleLargeText}
+              aria-pressed={largeText}
+              title={locale === "bn" ? "বড় লেখা (সহজ পঠন)" : "Toggle Large Text Accessibility"}
+              aria-label={locale === "bn" ? "বড় লেখা টগল করুন" : "Toggle large text"}
+            >
+              <Type className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden xl:inline">{largeText ? "A+" : "A"}</span>
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="hidden sm:inline-flex"
+              onClick={toggleTheme}
+              title={theme === "dark" ? "Light Mode" : "Dark Mode"}
+              aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            >
+              {theme === "dark" ? (
+                <Sun className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              )}
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -772,7 +912,7 @@ export function App() {
               aria-label={locale === "bn" ? "অ্যাকাউন্ট ও মালিকের সেটিংস" : "Owner Profile & Settings"}
             >
               <Settings className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-              <span className="hidden md:inline">{t(locale, "settings")}</span>
+              <span className="hidden lg:inline">{t(locale, "settings")}</span>
             </Button>
             <Button
               variant="secondary"
@@ -804,6 +944,28 @@ export function App() {
           </div>
         )}
 
+        {/* Subscription Renewal Banner (Expiring Soon or Expired 30-Day Pro) */}
+        {subscription?.needs_renewal && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-950 sm:px-6"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Crown className="h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+              {subscription.status === "expired"
+                ? locale === "bn"
+                  ? "আপনার ৩০ দিনের প্রো সাবস্ক্রিপশনের মেয়াদ শেষ হয়েছে। নতুন ফ্ল্যাট যুক্ত করতে রিনিউ করুন।"
+                  : "Your 30-day Pro subscription has expired. Renew now to keep adding 3+ flats."
+                : locale === "bn"
+                  ? `আপনার প্রো সাবস্ক্রিপশনের ${subscription.days_remaining} দিন বাকি আছে।`
+                  : `Your 30-day Pro subscription expires in ${subscription.days_remaining} day(s).`}
+            </span>
+            <Button variant="primary" size="sm" onClick={() => setSubscriptionOpen(true)}>
+              {locale === "bn" ? "৩০ দিন রিনিউ করুন" : "Renew +30 Days"}
+            </Button>
+          </div>
+        )}
+
         {/* Main Stable Content Landmark */}
         <main
           id="main-content"
@@ -819,6 +981,10 @@ export function App() {
                   userName={cleanUserName || undefined}
                   canInstallPwa={Boolean(installPrompt)}
                   onInstallPwa={() => void triggerPwaInstall()}
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                  largeText={largeText}
+                  onToggleLargeText={toggleLargeText}
                   onExitSimpleMode={() => toggleSimpleMode(false)}
                   onOpenSms={setSmsDraft}
                   onNavigate={selectTab}
@@ -847,6 +1013,9 @@ export function App() {
                     <PropertiesView
                       accessToken={token}
                       locale={locale}
+                      subscription={subscription}
+                      onOpenSubscription={() => setSubscriptionOpen(true)}
+                      onSubscriptionRefresh={() => void refreshProfile()}
                       onToast={showToast}
                     />
                   )}
@@ -1017,6 +1186,61 @@ export function App() {
                 </button>
               )}
             </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--border-default)] bg-[var(--bg-rail)] px-3 py-2 text-xs font-semibold text-[var(--ink-primary)]"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4 text-amber-400" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+                )}
+                {theme === "dark"
+                  ? locale === "bn"
+                    ? "লাইট মোড"
+                    : "Light Mode"
+                  : locale === "bn"
+                    ? "ডার্ক মোড"
+                    : "Dark Mode"}
+              </button>
+              <button
+                type="button"
+                onClick={toggleLargeText}
+                aria-pressed={largeText}
+                className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold ${
+                  largeText
+                    ? "border-[#046c4e] bg-[#ecfdf5] text-[#046c4e]"
+                    : "border-[var(--border-default)] bg-[var(--bg-rail)] text-[var(--ink-primary)]"
+                }`}
+              >
+                <Type className="h-4 w-4" aria-hidden="true" />
+                {locale === "bn" ? (largeText ? "বড় লেখা ✓" : "বড় লেখা A+") : largeText ? "Large Text ✓" : "Large Text A+"}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                setSubscriptionOpen(true);
+              }}
+              className="mt-2 flex min-h-11 w-full cursor-pointer items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-semibold text-emerald-950"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Crown className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
+                {locale === "bn" ? "প্ল্যান ও ৩০ দিনের প্রো সাবস্ক্রিপশন" : "Plan & 30-Day Pro Subscription"}
+              </span>
+              <span className="font-bold text-[#046c4e]">
+                {subscription?.plan_tier === "pro"
+                  ? `${subscription.days_remaining ?? 30}d`
+                  : subscription?.plan_tier === "multi_building"
+                    ? "Multi"
+                    : "Free"}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -1244,6 +1468,26 @@ export function App() {
             locale={locale}
             onClose={() => setSmsDraft(null)}
             onSent={showToast}
+          />
+        </Suspense>
+      )}
+
+      {subscriptionOpen && (
+        <Suspense fallback={null}>
+          <SubscriptionModal
+            open={subscriptionOpen}
+            accessToken={token}
+            locale={locale}
+            subscription={subscription}
+            onClose={() => setSubscriptionOpen(false)}
+            onUpdated={(nextSub) => {
+              setSubscription(nextSub);
+              showToast(
+                locale === "bn"
+                  ? "৩০ দিনের সাবস্ক্রিপশন সফলভাবে সক্রিয় হয়েছে!"
+                  : "30-day subscription activated successfully!"
+              );
+            }}
           />
         </Suspense>
       )}

@@ -1,5 +1,6 @@
 import { addPaisa, bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
-import { Archive, Building2, Home, MapPin, Pencil, Plus } from "lucide-react";
+import type { EvaluatedSubscription } from "@rentready/shared/subscription";
+import { Archive, Building2, Crown, Home, MapPin, Pencil, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { MediaGallery } from "../../components/MediaGallery";
 import { Badge } from "../../components/ui/Badge";
@@ -39,10 +40,16 @@ interface UnitRow {
 export function PropertiesView({
   accessToken,
   locale,
+  subscription,
+  onOpenSubscription,
+  onSubscriptionRefresh,
   onToast
 }: {
   accessToken: string;
   locale: Locale;
+  subscription?: EvaluatedSubscription | null;
+  onOpenSubscription?: () => void;
+  onSubscriptionRefresh?: () => void;
   onToast?: (msg: string) => void;
 }) {
   const [properties, setProperties] = useState<PropertyRow[]>([]);
@@ -198,8 +205,14 @@ export function PropertiesView({
       setUnitSizeSqft("");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন ফ্ল্যাট যুক্ত হয়েছে!" : "Unit added!");
+      onSubscriptionRefresh?.();
       await load();
     } catch (err) {
+      const raw = err instanceof Error ? err.message : "";
+      if (/Free Plan is limited|subscription has expired|plan limit/i.test(raw)) {
+        setOpenModal("none");
+        onOpenSubscription?.();
+      }
       setError(toFriendlyError(err, locale));
     } finally {
       setSaving(false);
@@ -297,6 +310,10 @@ export function PropertiesView({
               size="sm"
               disabled={properties.length === 0}
               onClick={() => {
+                if (subscription && !subscription.can_add_unit && onOpenSubscription) {
+                  onOpenSubscription();
+                  return;
+                }
                 if (activePropertyId !== "all") setSelectedPropId(activePropertyId);
                 setOpenModal("unit");
               }}
@@ -307,6 +324,67 @@ export function PropertiesView({
           </>
         }
       />
+
+      {subscription && onOpenSubscription && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            !subscription.can_add_unit || subscription.status === "expired"
+              ? "border-amber-300 bg-amber-50/90 text-amber-950"
+              : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <Crown className="h-4 w-4 shrink-0 text-[#046c4e]" aria-hidden="true" />
+            <span>
+              <strong className="font-bold text-[var(--ink-primary)]">
+                {subscription.plan_tier === "free"
+                  ? locale === "bn"
+                    ? "ফ্রি প্ল্যান"
+                    : "Free Plan"
+                  : subscription.plan_tier === "pro"
+                    ? locale === "bn"
+                      ? "৩০ দিনের প্রো প্ল্যান"
+                      : "30-Day Pro Plan"
+                    : locale === "bn"
+                      ? "মাল্টি-বিল্ডিং প্ল্যান"
+                      : "Multi-Building Plan"}
+              </strong>
+              {" · "}
+              <span className="tabular-nums font-semibold">
+                {units.length} / {subscription.unit_limit >= 999 ? "∞" : subscription.unit_limit}{" "}
+                {locale === "bn" ? "ফ্ল্যাট ব্যবহৃত" : "flats used"}
+              </span>
+              {subscription.days_remaining !== null && subscription.plan_tier !== "free" && (
+                <>
+                  {" · "}
+                  <span>
+                    {subscription.status === "expired"
+                      ? locale === "bn"
+                        ? "মেয়াদ শেষ — রিনিউ করুন"
+                        : "Expired — renewal required"
+                      : locale === "bn"
+                        ? `${subscription.days_remaining} দিন বাকি`
+                        : `${subscription.days_remaining}d remaining`}
+                  </span>
+                </>
+              )}
+            </span>
+          </div>
+          <Button
+            variant={!subscription.can_add_unit ? "primary" : "secondary"}
+            size="sm"
+            onClick={onOpenSubscription}
+          >
+            {subscription.plan_tier === "free"
+              ? locale === "bn"
+                ? "প্রো প্ল্যান আপগ্রেড (৩০ দিন)"
+                : "Upgrade to 30-Day Pro"
+              : locale === "bn"
+                ? "সাবস্ক্রিপশন / রিনিউ"
+                : "Manage / Renew 30d"}
+          </Button>
+        </div>
+      )}
 
       {error && (
         <AlertBanner

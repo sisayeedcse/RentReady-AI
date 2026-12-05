@@ -7,10 +7,13 @@ import {
   Download,
   LayoutGrid,
   Mic,
+  Moon,
   Phone,
   RefreshCw,
   Send,
   Sparkles,
+  Sun,
+  Type,
   Users,
   Volume2,
   VolumeX,
@@ -77,6 +80,10 @@ export function SimpleModeView({
   userName,
   canInstallPwa,
   onInstallPwa,
+  theme = "light",
+  onToggleTheme,
+  largeText = false,
+  onToggleLargeText,
   onExitSimpleMode,
   onOpenSms,
   onNavigate,
@@ -87,6 +94,10 @@ export function SimpleModeView({
   userName?: string;
   canInstallPwa?: boolean;
   onInstallPwa?: () => void;
+  theme?: "light" | "dark";
+  onToggleTheme?: () => void;
+  largeText?: boolean;
+  onToggleLargeText?: () => void;
   onExitSimpleMode: () => void;
   onOpenSms: (draft: SmsDraft) => void;
   onNavigate: (tab: TabId, opts?: NavigateOptions) => void;
@@ -290,7 +301,7 @@ export function SimpleModeView({
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-bold text-emerald-100">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {locale === "bn" ? "সহজ বাড়িওয়ালা মোড" : "Simple Landlord Mode"}
+              {locale === "bn" ? "সিনিয়র-ফ্রেন্ডলি সহজ মোড" : "Senior-Friendly Easy Mode"}
             </span>
             <h2 className="mt-2.5 text-2xl font-extrabold tracking-tight">
               {locale === "bn"
@@ -324,6 +335,42 @@ export function SimpleModeView({
                   : locale === "bn"
                     ? "হিসাব শুনুন"
                     : "Listen"}
+              </button>
+            )}
+            {onToggleLargeText && (
+              <button
+                type="button"
+                onClick={onToggleLargeText}
+                aria-pressed={largeText}
+                className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold transition-colors ${
+                  largeText
+                    ? "border-amber-200 bg-amber-400 text-[#0c231c]"
+                    : "border-white/30 bg-white/10 text-white hover:bg-white/20"
+                }`}
+              >
+                <Type className="h-4 w-4" aria-hidden="true" />
+                {locale === "bn" ? (largeText ? "বড় লেখা চালু" : "বড় লেখা") : largeText ? "Large A+" : "Text A+"}
+              </button>
+            )}
+            {onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-white/20"
+              >
+                {theme === "dark" ? (
+                  <Sun className="h-4 w-4 text-amber-200" aria-hidden="true" />
+                ) : (
+                  <Moon className="h-4 w-4" aria-hidden="true" />
+                )}
+                {theme === "dark"
+                  ? locale === "bn"
+                    ? "লাইট"
+                    : "Light"
+                  : locale === "bn"
+                    ? "ডার্ক"
+                    : "Dark"}
               </button>
             )}
             <button

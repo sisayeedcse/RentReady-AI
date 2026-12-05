@@ -11,6 +11,7 @@ import {
 import { isBanglalinkPrefix, normalizeBdPhone, toApplinkAddress } from "../phone.js";
 import { requiresConfirmation, VoiceActionPayloadSchema } from "../schemas/actions.js";
 import {
+  ActivateSubscriptionSchema,
   AddMaintenanceNoteSchema,
   CheckPaymentWarningsSchema,
   CreateDepositSchema,
@@ -21,14 +22,17 @@ import {
   RecordPaymentRequestSchema,
   RequestAccountClosureSchema,
   RequestOtpSchema,
+  SubmitPublicLeaseRequestSchema,
   UpdateDepositSchema,
   UpdateObligationUtilitySchema,
   UpdateProfileSchema,
   UpdatePropertySchema,
   UpdateTenantSchema,
   UpdateUnitSchema,
+  VerifyNidSchema,
   VerifyOtpSchema
 } from "../schemas/domain.js";
+import { evaluateSubscriptionStatus, FREE_PLAN_MAX_UNITS } from "../subscription.js";
 
 describe("money helpers (exact integer paisa)", () => {
   it("converts BDT strings and numbers to exact paisa with zero float drift", () => {
@@ -263,5 +267,60 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
     expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456", phone: "01924112064" }).success).toBe(true);
     expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "123456", phone: "123" }).success).toBe(false);
     expect(VerifyOtpSchema.safeParse({ reference_no: "REF12345", otp: "abc" }).success).toBe(false);
+  });
+
+  it("enforces Free Plan 2-flat limit and 30-day Pro subscription expiry & renewal rules", () => {
+    const now = new Date("2026-12-05T12:00:00Z");
+
+    const freeUnder = evaluateSubscriptionStatus({ planTier: "free", unitCount: 1, now });
+    expect(freeUnder.unit_limit).toBe(FREE_PLAN_MAX_UNITS);
+    expect(freeUnder.can_add_unit).toBe(true);
+
+    const freeAtCap = evaluateSubscriptionStatus({ planTier: "free", unitCount: 2, now });
+    expect(freeAtCap.can_add_unit).toBe(false);
+
+    const proActive = evaluateSubscriptionStatus({
+      planTier: "pro",
+      subscriptionExpiresAt: "2027-01-04T12:00:00Z",
+      unitCount: 8,
+      now
+    });
+    expect(proActive.status).toBe("active");
+    expect(proActive.days_remaining).toBe(30);
+    expect(proActive.can_add_unit).toBe(true);
+    expect(proActive.needs_renewal).toBe(false);
+
+    const proExpiring = evaluateSubscriptionStatus({
+      planTier: "pro",
+      subscriptionExpiresAt: "2026-12-08T12:00:00Z",
+      unitCount: 5,
+      now
+    });
+    expect(proExpiring.status).toBe("expiring_soon");
+    expect(proExpiring.days_remaining).toBe(3);
+    expect(proExpiring.needs_renewal).toBe(true);
+
+    const proExpired = evaluateSubscriptionStatus({
+      planTier: "pro",
+      subscriptionExpiresAt: "2026-12-01T12:00:00Z",
+      unitCount: 4,
+      now
+    });
+    expect(proExpired.status).toBe("expired");
+    expect(proExpired.effective_tier).toBe("free");
+    expect(proExpired.can_add_unit).toBe(false);
+    expect(proExpired.needs_renewal).toBe(true);
+
+    expect(ActivateSubscriptionSchema.safeParse({ plan_tier: "pro", duration_days: 30 }).success).toBe(true);
+    expect(VerifyNidSchema.safeParse({ nid_number: "1234567890", date_of_birth: "1990-05-15" }).success).toBe(true);
+    expect(VerifyNidSchema.safeParse({ nid_number: "12345", date_of_birth: "1990-05-15" }).success).toBe(false);
+    expect(
+      SubmitPublicLeaseRequestSchema.safeParse({
+        unit_id: "11111111-1111-4111-8111-111111111111",
+        applicant_name: "Tanvir Ahmed",
+        applicant_phone: "01924112064",
+        preferred_move_in: "2027-01-01"
+      }).success
+    ).toBe(true);
   });
 });

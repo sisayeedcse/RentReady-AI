@@ -58,6 +58,9 @@ interface LandlordDirectoryItem {
   full_name: string;
   preferred_lang: string;
   plan_tier: "free" | "pro" | "multi_building";
+  subscription_started_at?: string | null;
+  subscription_expires_at?: string | null;
+  nid_status?: string | null;
   account_status: string;
   closure_requested_at: string | null;
   phone_verified_at: string | null;
@@ -383,6 +386,20 @@ export function AdminPanelView({
                           OTP ✓
                         </Badge>
                       )}
+                      {ll.nid_status && ll.nid_status !== "unverified" && (
+                        <Badge tone="emerald">NID ✓</Badge>
+                      )}
+                      {ll.plan_tier !== "free" && ll.subscription_expires_at && (() => {
+                        const diffDays = Math.ceil(
+                          (Date.parse(ll.subscription_expires_at) - Date.now()) /
+                            (24 * 60 * 60 * 1000)
+                        );
+                        return (
+                          <Badge tone={diffDays <= 0 ? "rose" : diffDays <= 5 ? "amber" : "neutral"}>
+                            {diffDays <= 0 ? "Expired" : `${diffDays}d left`}
+                          </Badge>
+                        );
+                      })()}
                       {ll.account_status === "closure_requested" && (
                         <Badge tone="rose">
                           {locale === "bn" ? "বন্ধের অনুরোধ" : "Closure Requested"}
@@ -397,7 +414,7 @@ export function AdminPanelView({
                   </div>
 
                   {overview?.admin_role === "super_admin" && (
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {(["free", "pro", "multi_building"] as const).map((tier) => (
                         <button
                           key={tier}
@@ -407,12 +424,22 @@ export function AdminPanelView({
                           className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition-colors disabled:cursor-default ${
                             ll.plan_tier === tier
                               ? "border-[#046c4e] bg-[#046c4e] text-white"
-                              : "border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:border-[#046c4e] hover:text-[#046c4e]"
+                              : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e] hover:text-[#046c4e]"
                           }`}
                         >
                           {tier === "free" ? "Free" : tier === "pro" ? "Pro ৳350" : "Multi ৳1.2k"}
                         </button>
                       ))}
+                      {ll.plan_tier !== "free" && (
+                        <button
+                          type="button"
+                          disabled={updatingId === ll.id}
+                          onClick={() => void handlePlanChange(ll.id, ll.plan_tier)}
+                          className="cursor-pointer rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-[#046c4e] hover:bg-emerald-100 disabled:opacity-50"
+                        >
+                          +30d Renew
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>

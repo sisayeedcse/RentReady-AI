@@ -220,5 +220,34 @@ export const ReceiptCodeSchema = z
 export const PlanTierSchema = z.enum(["free", "pro", "multi_building"]);
 
 export const UpdateLandlordPlanSchema = z.object({
-  plan_tier: PlanTierSchema
+  plan_tier: PlanTierSchema,
+  duration_days: z.number().int().min(1).max(365).optional()
+});
+
+export const ActivateSubscriptionSchema = z.object({
+  plan_tier: z.enum(["pro", "multi_building"]),
+  duration_days: z.number().int().min(1).max(365).default(30),
+  payment_ref: z.string().trim().max(80).optional()
+});
+
+export const VerifyNidSchema = z.object({
+  nid_number: z
+    .string()
+    .trim()
+    .regex(/^(\d{10}|\d{13}|\d{17})$/, "Bangladesh NID must be 10, 13, or 17 digits"),
+  date_of_birth: z
+    .string()
+    .trim()
+    .refine(isValidIsoCalendarDate, "Valid date of birth (YYYY-MM-DD) is required")
+});
+
+export const SubmitPublicLeaseRequestSchema = z.object({
+  unit_id: UuidSchema,
+  applicant_name: z.string().trim().min(2).max(120),
+  applicant_phone: z.string().trim().min(10).max(20),
+  preferred_move_in: z
+    .string()
+    .trim()
+    .refine(isValidIsoCalendarDate, "Valid move-in date (YYYY-MM-DD) is required"),
+  message: z.string().trim().max(500).optional()
 });
