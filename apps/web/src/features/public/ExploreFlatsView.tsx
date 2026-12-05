@@ -474,16 +474,19 @@ export function ExploreFlatsView({
             <button
               type="button"
               onClick={onBackHome}
-              className="flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-bold text-[var(--ink-secondary)] hover:border-[#046c4e] hover:text-[#046c4e]"
+              className="flex min-h-10 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[var(--border-default)] bg-[var(--bg-surface)] px-3 text-xs font-bold text-[var(--ink-secondary)] hover:border-[#046c4e] hover:text-[#046c4e]"
             >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="hidden md:inline">
                 {locale === "bn" ? "মালিক লগইন" : "Landlord Login"}
               </span>
             </button>
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold sm:text-base">
-                {locale === "bn" ? "রেন্টরেডি মার্কেটপ্লেস" : "RentReady Marketplace"}
+                <span>{locale === "bn" ? "রেন্টরেডি" : "RentReady"}</span>
+                <span className="hidden sm:inline">
+                  {locale === "bn" ? " মার্কেটপ্লেস" : " Marketplace"}
+                </span>
               </h1>
               <p className="hidden truncate text-[11px] text-[var(--ink-muted)] sm:block">
                 {locale === "bn"
@@ -632,8 +635,8 @@ export function ExploreFlatsView({
                   icon: Home,
                   en: "All Verified",
                   bn: "সব বাসা ও সিট",
-                  sub_en: `${flats.length} live`,
-                  sub_bn: `${flats.length}টি উপলব্ধ`
+                  sub_en: loading ? "Loading..." : `${flats.length} live`,
+                  sub_bn: loading ? "লোড হচ্ছে..." : `${flats.length}টি উপলব্ধ`
                 },
                 {
                   id: "family" as const,
@@ -719,7 +722,7 @@ export function ExploreFlatsView({
               <button
                 type="button"
                 onClick={() => setSelectedLandmarkId("all")}
-                className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
+                className={`min-h-11 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                   selectedLandmarkId === "all"
                     ? "border-[#046c4e] bg-[#046c4e] text-white"
                     : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
@@ -734,7 +737,7 @@ export function ExploreFlatsView({
                     key={lm.id}
                     type="button"
                     onClick={() => setSelectedLandmarkId(active ? "all" : lm.id)}
-                    className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
+                    className={`min-h-11 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                       active
                         ? "border-[#046c4e] bg-[#046c4e] text-white"
                         : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
@@ -767,7 +770,7 @@ export function ExploreFlatsView({
                     key={b.id}
                     type="button"
                     onClick={() => setBudget(b.id)}
-                    className={`min-h-9 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
+                    className={`min-h-11 shrink-0 snap-start cursor-pointer rounded-full border px-3.5 text-xs font-bold transition-all active:scale-95 ${
                       active
                         ? "border-[#046c4e] bg-[#046c4e] text-white"
                         : "border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]"
