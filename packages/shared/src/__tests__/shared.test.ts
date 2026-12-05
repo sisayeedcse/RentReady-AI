@@ -22,7 +22,9 @@ import {
   RecordPaymentRequestSchema,
   RequestAccountClosureSchema,
   RequestOtpSchema,
+  ReviewSubscriptionRequestSchema,
   SubmitPublicLeaseRequestSchema,
+  SubmitSubscriptionRenewalSchema,
   UpdateDepositSchema,
   UpdateObligationUtilitySchema,
   UpdateProfileSchema,
@@ -311,7 +313,47 @@ describe("Asia/Dhaka date helpers & strict domain schema bounds", () => {
     expect(proExpired.can_add_unit).toBe(false);
     expect(proExpired.needs_renewal).toBe(true);
 
+    // One-time 30-day free trial eligibility
+    const trialAvailable = evaluateSubscriptionStatus({
+      planTier: "free",
+      trialUsedAt: null,
+      unitCount: 2,
+      now
+    });
+    expect(trialAvailable.trial_used).toBe(false);
+    expect(trialAvailable.trial_eligible).toBe(true);
+
+    const trialAlreadyUsed = evaluateSubscriptionStatus({
+      planTier: "free",
+      trialUsedAt: "2026-10-01T00:00:00Z",
+      unitCount: 2,
+      now
+    });
+    expect(trialAlreadyUsed.trial_used).toBe(true);
+    expect(trialAlreadyUsed.trial_eligible).toBe(false);
+
     expect(ActivateSubscriptionSchema.safeParse({ plan_tier: "pro", duration_days: 30 }).success).toBe(true);
+    expect(
+      SubmitSubscriptionRenewalSchema.safeParse({
+        plan_tier: "pro",
+        payment_method: "bkash",
+        reference_no: "BK99887766"
+      }).success
+    ).toBe(true);
+    expect(
+      SubmitSubscriptionRenewalSchema.safeParse({
+        plan_tier: "pro",
+        payment_method: "bkash",
+        reference_no: "ab"
+      }).success
+    ).toBe(false);
+    expect(ReviewSubscriptionRequestSchema.safeParse({ decision: "approve" }).success).toBe(true);
+    expect(
+      ReviewSubscriptionRequestSchema.safeParse({
+        decision: "reject",
+        admin_note: "TrxID not found"
+      }).success
+    ).toBe(true);
     expect(VerifyNidSchema.safeParse({ nid_number: "1234567890", date_of_birth: "1990-05-15" }).success).toBe(true);
     expect(VerifyNidSchema.safeParse({ nid_number: "12345", date_of_birth: "1990-05-15" }).success).toBe(false);
     expect(

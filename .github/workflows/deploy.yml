@@ -206,7 +206,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: pnpm --filter @rentready/api exec wrangler deploy
 
-      - name: Post-deploy production health & auth smoke check
+      - name: Post-deploy production health, SPA, PWA & auth smoke check
         if: steps.check.outputs.configured == 'true'
         run: |
           sleep 5
@@ -217,7 +217,19 @@ jobs:
             echo "Expected fail-closed HTTP 401 on /api/profile, got $AUTH_CODE"
             exit 1
           fi
-          echo "Cloudflare Worker verified: /api/health=ok, /api/profile=401"
+          FLATS_CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://rentready-ai.thenerds.workers.dev/api/public/flats")
+          if [ "$FLATS_CODE" != "200" ]; then
+            echo "Expected HTTP 200 on /api/public/flats, got $FLATS_CODE"
+            exit 1
+          fi
+          for ROUTE in "/explore" "/verify/RR-202612-AAAAAA" "/sw.js" "/manifest.webmanifest"; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" "https://rentready-ai.thenerds.workers.dev${ROUTE}")
+            if [ "$CODE" != "200" ]; then
+              echo "Expected HTTP 200 on ${ROUTE}, got ${CODE}"
+              exit 1
+            fi
+          done
+          echo "Cloudflare Worker verified: /api/health=200, /api/profile=401, /api/public/flats=200, /explore=200, /verify=200, /sw.js=200, /manifest=200"
 
   deploy-render:
     name: Trigger Render AppLink Relay Deploy

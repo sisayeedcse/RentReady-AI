@@ -4,11 +4,13 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Clock,
   Crown,
   Radio,
   RefreshCw,
   ShieldCheck,
-  Users
+  Users,
+  XCircle
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "../../components/ui/Badge";
@@ -70,6 +72,21 @@ interface LandlordDirectoryItem {
   sms_sent_count: number;
 }
 
+interface AdminRenewalRequestItem {
+  id: string;
+  landlord_id: string;
+  landlord_name: string;
+  current_plan_tier: string;
+  plan_tier: "pro" | "multi_building";
+  duration_days: number;
+  amount_paisa: number;
+  payment_method: string;
+  reference_no: string;
+  status: "pending" | "approved" | "rejected";
+  admin_note?: string | null;
+  created_at: string;
+}
+
 const PLAN_LABELS: Record<"free" | "pro" | "multi_building", { en: string; bn: string; price: string }> = {
   free: { en: "Free Starter", bn: "ফ্রি স্টার্টার", price: "৳0" },
   pro: { en: "Landlord Pro", bn: "ল্যান্ডলর্ড প্রো", price: "৳350/mo" },
@@ -88,6 +105,8 @@ export function AdminPanelView({
   const [overview, setOverview] = useState<AdminOverviewData | null>(null);
   const [relayHealth, setRelayHealth] = useState<RelayHealth | null>(null);
   const [landlords, setLandlords] = useState<LandlordDirectoryItem[]>([]);
+  const [renewalRequests, setRenewalRequests] = useState<AdminRenewalRequestItem[]>([]);
+  const [reviewingReqId, setReviewingReqId] = useState<string | null>(null);
   const [filterClosureOnly, setFilterClosureOnly] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -96,16 +115,21 @@ export function AdminPanelView({
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [ovRes, llRes] = await Promise.all([
+      const [ovRes, llRes, rrRes] = await Promise.all([
         apiFetch<{ data: AdminOverviewData; relay_health: RelayHealth }>(
           "/api/admin/overview",
           accessToken
         ),
-        apiFetch<{ data: LandlordDirectoryItem[] }>("/api/admin/landlords", accessToken)
+        apiFetch<{ data: LandlordDirectoryItem[] }>("/api/admin/landlords", accessToken),
+        apiFetch<{ data: AdminRenewalRequestItem[] }>(
+          "/api/admin/renewal-requests",
+          accessToken
+        ).catch(() => ({ data: [] }))
       ]);
       setOverview(ovRes.data);
       setRelayHealth(ovRes.relay_health);
       setLandlords(llRes.data ?? []);
+      setRenewalRequests(rrRes.data ?? []);
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
@@ -154,6 +178,31 @@ export function AdminPanelView({
       : 100;
   const occPct =
     totals && totals.units > 0 ? Math.round((totals.occupied_units / totals.units) * 100) : 0;
+
+  async function handleReviewRenewal(reqId: string, decision: "approve" | "reject") {
+    setReviewingReqId(reqId);
+    setError(null);
+    try {
+      await apiFetch(`/api/admin/renewal-requests/${reqId}/review`, accessToken, {
+        method: "POST",
+        body: JSON.stringify({ decision })
+      });
+      onToast?.(
+        decision === "approve"
+          ? locale === "bn"
+            ? "রিনিউয়াল অনুমোদিত হয়েছে (+৩০ দিন যোগ হয়েছে)!"
+            : "Renewal approved (+30 days extended)!"
+          : locale === "bn"
+            ? "রিনিউয়াল আবেদন বাতিল করা হয়েছে।"
+            : "Renewal request rejected."
+      );
+      await load();
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setReviewingReqId(null);
+    }
+  }
 
   const visibleLandlords = filterClosureOnly
     ? landlords.filter((l) => l.account_status === "closure_requested")
@@ -323,6 +372,85 @@ export function AdminPanelView({
                 ))}
               </div>
             )}
+          </CardBody>
+        </Card>
+      )}
+
+      {/* Paid 30-Day Subscription Renewal Payment Verification Queue */}
+      {renewalRequests.length > 0 && (
+        <Card>
+          <CardHeader
+            title={
+              <span className="inline-flex items-center gap-2">
+                <Clock className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                {locale === "bn"
+                  ? "পেইড ৩০ দিনের রিনিউয়াল যাচাই তালিকা"
+                  : "Paid 30-Day Renewal Verification Queue"}
+                <Badge tone={renewalRequests.some((r) => r.status === "pending") ? "amber" : "emerald"}>
+                  {renewalRequests.filter((r) => r.status === "pending").length} pending
+                </Badge>
+              </span>
+            }
+          />
+          <CardBody className="p-0">
+            <div className="divide-y divide-[var(--border-subtle)]">
+              {renewalRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-bold text-[var(--ink-primary)]">
+                        {req.landlord_name}
+                      </p>
+                      <Badge
+                        tone={
+                          req.status === "approved"
+                            ? "emerald"
+                            : req.status === "rejected"
+                              ? "rose"
+                              : "amber"
+                        }
+                      >
+                        {req.status}
+                      </Badge>
+                      <Badge tone="blue">
+                        {req.plan_tier === "pro" ? "Pro 30d" : "Multi 30d"} ·{" "}
+                        {formatBdt(req.amount_paisa, locale)}
+                      </Badge>
+                    </div>
+                    <p className="mt-1 font-mono text-xs text-[var(--ink-muted)]">
+                      {req.payment_method.toUpperCase()} TrxID: <strong>{req.reference_no}</strong> ·{" "}
+                      {formatDhakaDateTime(req.created_at, locale)}
+                    </p>
+                  </div>
+
+                  {req.status === "pending" && overview?.admin_role === "super_admin" && (
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        loading={reviewingReqId === req.id}
+                        onClick={() => void handleReviewRenewal(req.id, "approve")}
+                      >
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        Approve (+{req.duration_days}d)
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={reviewingReqId === req.id}
+                        onClick={() => void handleReviewRenewal(req.id, "reject")}
+                      >
+                        <XCircle className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
+                        Reject
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
           </CardBody>
         </Card>
       )}

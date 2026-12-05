@@ -19,6 +19,10 @@ const subNidListingsSql = readFileSync(
   resolve(MIGRATIONS_DIR, "20261205000009_subscriptions_nid_listings.sql"),
   "utf8"
 );
+const pilotBillingSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261205000010_pilot_billing_and_health.sql"),
+  "utf8"
+);
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -108,5 +112,16 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(subNidListingsSql).toContain("list_public_available_flats");
     expect(subNidListingsSql).toContain("submit_public_lease_request");
     expect(subNidListingsSql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
+  it("enforces one-time free trial, RLS-only insert/select on subscription_payment_requests, and zero-float math in Migration 010", () => {
+    expect(pilotBillingSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(pilotBillingSql).toContain("ALTER TABLE public.subscription_payment_requests ENABLE ROW LEVEL SECURITY;");
+    expect(pilotBillingSql).not.toMatch(/FOR (UPDATE|DELETE|ALL) ON public\.subscription_payment_requests/i);
+    expect(pilotBillingSql).toContain("start_free_trial_subscription");
+    expect(pilotBillingSql).toContain("REVOKE ALL ON FUNCTION public.activate_landlord_subscription");
+    expect(pilotBillingSql).toContain("review_subscription_request_admin");
+    expect(pilotBillingSql).toContain("ping_db_health");
+    expect(pilotBillingSql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 });

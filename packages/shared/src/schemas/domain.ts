@@ -232,6 +232,17 @@ export const ActivateSubscriptionSchema = z.object({
   payment_ref: z.string().trim().max(80).optional()
 });
 
+export const SubmitSubscriptionRenewalSchema = z.object({
+  plan_tier: z.enum(["pro", "multi_building"]),
+  payment_method: z.enum(["bkash", "nagad", "bank"]).default("bkash"),
+  reference_no: z.string().trim().min(4, "Payment TrxID / reference must be at least 4 characters").max(80)
+});
+
+export const ReviewSubscriptionRequestSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  admin_note: z.string().trim().max(300).optional()
+});
+
 export const VerifyNidSchema = z.object({
   nid_number: z
     .string()

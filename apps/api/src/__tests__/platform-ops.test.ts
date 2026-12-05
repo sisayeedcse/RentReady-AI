@@ -14,6 +14,12 @@ describe("Phase 2 & 3 — AppLink 2-Way Callbacks, QR Receipt Verify & Admin Ops
         "PATCH",
         "/api/admin/landlords/11111111-1111-4111-8111-111111111111/plan",
         JSON.stringify({ plan_tier: "pro" })
+      ],
+      ["GET", "/api/admin/renewal-requests"],
+      [
+        "POST",
+        "/api/admin/renewal-requests/11111111-1111-4111-8111-111111111111/review",
+        JSON.stringify({ decision: "approve" })
       ]
     ];
 
@@ -160,6 +166,13 @@ describe("Phase 2 & 3 — AppLink 2-Way Callbacks, QR Receipt Verify & Admin Ops
     const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_ANON_KEY: "anon" };
     const routes: Array<[string, string, string?]> = [
       ["POST", "/api/subscription/activate", JSON.stringify({ plan_tier: "pro", duration_days: 30 })],
+      ["POST", "/api/subscription/trial"],
+      ["GET", "/api/subscription/renewal-requests"],
+      [
+        "POST",
+        "/api/subscription/renewal-requests",
+        JSON.stringify({ plan_tier: "pro", payment_method: "bkash", reference_no: "BK99887766" })
+      ],
       ["POST", "/api/profile/verify-nid", JSON.stringify({ nid_number: "1234567890", date_of_birth: "1990-05-15" })],
       [
         "POST",

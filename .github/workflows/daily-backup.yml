@@ -1,0 +1,66 @@
+name: Nightly Supabase Database Backup (30-Day Retention)
+
+on:
+  schedule:
+    # 20:00 UTC = 02:00 AM Asia/Dhaka (BST) every night
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-supabase-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump & Archive Supabase PostgreSQL
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Supabase backup secrets
+        id: check
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ] || [ -z "$SUPABASE_PROJECT_REF" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::warning::Skipping backup: set SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF, and SUPABASE_DB_PASSWORD."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Supabase CLI
+        if: steps.check.outputs.configured == 'true'
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Dump schema & data (compressed gzip)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+        run: |
+          set -euo pipefail
+          CLEAN_REF=$(printf '%s' "$SUPABASE_PROJECT_REF" | sed -E 's#^https?://##; s#\.supabase\.co.*$##; s#/$##')
+          DATE_TAG=$(date -u +"%Y-%m-%d_%H%MUTC")
+          mkdir -p backups
+          supabase link --project-ref "$CLEAN_REF"
+          supabase db dump --linked --password "$SUPABASE_DB_PASSWORD" -f "backups/rentready-schema-${DATE_TAG}.sql"
+          supabase db dump --linked --data-only --password "$SUPABASE_DB_PASSWORD" -f "backups/rentready-data-${DATE_TAG}.sql"
+          gzip -9 "backups/rentready-schema-${DATE_TAG}.sql" "backups/rentready-data-${DATE_TAG}.sql"
+          ls -lh backups/
+
+      - name: Upload 30-day private backup artifact
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rentready-supabase-backup-${{ github.run_id }}
+          path: backups/*.sql.gz
+          retention-days: 30

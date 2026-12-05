@@ -1,4 +1,8 @@
-import { UpdateLandlordPlanSchema, UuidSchema } from "@rentready/shared";
+import {
+  ReviewSubscriptionRequestSchema,
+  UpdateLandlordPlanSchema,
+  UuidSchema
+} from "@rentready/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { EnvBindings } from "../app.js";
@@ -128,6 +132,62 @@ export function createAdminRoutes(): Hono<{
     });
 
     return c.json({ data });
+  });
+
+  // Paid 30-Day Subscription Renewal Payment Verification Queue (Admin review)
+  r.get("/renewal-requests", async (c) => {
+    const { data, error } = await c.var.supabase.rpc("list_subscription_requests_admin");
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Platform admin access required" }, 403);
+      }
+      const mapped = mapSafeDbError(error, "admin_list_renewal_requests", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: Array.isArray(data) ? data : [] });
+  });
+
+  r.post("/renewal-requests/:id/review", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid renewal request ID" }, 400);
+    }
+
+    const bodyParsed = ReviewSubscriptionRequestSchema.safeParse(
+      await c.req.json().catch(() => null)
+    );
+    if (!bodyParsed.success) {
+      return c.json({ error: "Decision must be approve or reject" }, 400);
+    }
+
+    const { data, error } = await c.var.supabase.rpc("review_subscription_request_admin", {
+      p_request_id: idParsed.data,
+      p_decision: bodyParsed.data.decision,
+      p_admin_note: bodyParsed.data.admin_note ?? null
+    });
+
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Super admin access required" }, 403);
+      }
+      if (error.code === "P0002") {
+        return c.json({ error: "Renewal request not found" }, 404);
+      }
+      if (error.code === "P0001") {
+        return c.json({ error: "Renewal request has already been reviewed" }, 409);
+      }
+      const mapped = mapSafeDbError(error, "admin_review_renewal", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    logSecurityEvent("info", "admin_renewal_reviewed", {
+      request_id: c.var.requestId,
+      actor_id: c.var.userId,
+      renewal_request_id: idParsed.data,
+      decision: bodyParsed.data.decision
+    });
+
+    return c.json({ ok: true, data });
   });
 
   return r;

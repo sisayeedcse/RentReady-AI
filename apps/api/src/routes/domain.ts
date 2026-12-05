@@ -16,11 +16,13 @@ import {
   GenerateObligationsSchema,
   isBanglalinkPrefix,
   normalizeBdPhone,
+  PLAN_CATALOG,
   RecordPaymentRequestSchema,
   RequestAccountClosureSchema,
   RequestOtpSchema,
   ReversePaymentRequestSchema,
   SendSmsRequestSchema,
+  SubmitSubscriptionRenewalSchema,
   UpdateDepositSchema,
   UpdateObligationUtilitySchema,
   UpdateProfileSchema,
@@ -104,7 +106,7 @@ export function createDomainRoutes(
       c.var.supabase
         .from("profiles")
         .select(
-          "id, full_name, phone_e164, preferred_lang, phone_verified_at, plan_tier, subscription_started_at, subscription_expires_at, nid_status, nid_last4, nid_verified_at, account_status, closure_requested_at, created_at, updated_at"
+          "id, full_name, phone_e164, preferred_lang, phone_verified_at, plan_tier, trial_used_at, subscription_started_at, subscription_expires_at, nid_status, nid_last4, nid_verified_at, account_status, closure_requested_at, created_at, updated_at"
         )
         .eq("id", c.var.userId)
         .maybeSingle(),
@@ -123,6 +125,7 @@ export function createDomainRoutes(
       preferred_lang: "bn",
       phone_verified_at: null,
       plan_tier: "free",
+      trial_used_at: null,
       subscription_started_at: null,
       subscription_expires_at: null,
       nid_status: "unverified",
@@ -136,6 +139,7 @@ export function createDomainRoutes(
       planTier: row.plan_tier,
       subscriptionStartedAt: row.subscription_started_at,
       subscriptionExpiresAt: row.subscription_expires_at,
+      trialUsedAt: row.trial_used_at,
       unitCount: unitCountRes.count ?? 0
     });
 
@@ -147,24 +151,17 @@ export function createDomainRoutes(
     });
   });
 
-  // 0b. Self-Service 30-Day Pro / Multi-Building Subscription Activation & Renewal
-  r.post("/subscription/activate", async (c) => {
-    const parsed = ActivateSubscriptionSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) {
-      return c.json(
-        { error: "Invalid subscription payload", details: z.flattenError(parsed.error) },
-        400
-      );
-    }
-
-    const { data, error } = await c.var.supabase.rpc("activate_landlord_subscription", {
-      p_plan_tier: parsed.data.plan_tier,
-      p_duration_days: parsed.data.duration_days,
-      p_payment_ref: parsed.data.payment_ref ?? null
-    });
-
+  // 0b. Strict One-Time 30-Day Pro Free Trial (Enforced atomically in PostgreSQL; cannot be replayed)
+  r.post("/subscription/trial", async (c) => {
+    const { data, error } = await c.var.supabase.rpc("start_free_trial_subscription");
     if (error) {
-      const mapped = mapSafeDbError(error, "activate_subscription", c.var.requestId);
+      if (error.code === "P0001") {
+        return c.json(
+          { error: "Your one-time 30-day free trial has already been used. Submit a bKash/Nagad renewal request to continue on Pro." },
+          409
+        );
+      }
+      const mapped = mapSafeDbError(error, "start_free_trial", c.var.requestId);
       return c.json({ error: mapped.message }, mapped.status);
     }
 
@@ -173,18 +170,99 @@ export function createDomainRoutes(
       .select("id", { count: "exact", head: true });
     const rpcData = data as {
       plan_tier?: string;
+      trial_used_at?: string | null;
       subscription_started_at?: string | null;
       subscription_expires_at?: string | null;
     } | null;
 
     const subscription = evaluateSubscriptionStatus({
-      planTier: rpcData?.plan_tier ?? parsed.data.plan_tier,
+      planTier: rpcData?.plan_tier ?? "pro",
       subscriptionStartedAt: rpcData?.subscription_started_at ?? null,
       subscriptionExpiresAt: rpcData?.subscription_expires_at ?? null,
+      trialUsedAt: rpcData?.trial_used_at ?? new Date().toISOString(),
       unitCount: unitCountRes.count ?? 0
     });
 
     return c.json({ data: rpcData, subscription }, 200);
+  });
+
+  // 0c. Paid 30-Day Subscription Renewal Payment Request Queue (Landlord submits TrxID -> Admin Ops verifies & approves)
+  r.get("/subscription/renewal-requests", async (c) => {
+    const { data, error } = await c.var.supabase
+      .from("subscription_payment_requests")
+      .select("id, plan_tier, duration_days, amount_paisa, payment_method, reference_no, status, admin_note, created_at, reviewed_at")
+      .order("created_at", { ascending: false })
+      .limit(20);
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_renewal_requests", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: data ?? [] });
+  });
+
+  r.post("/subscription/renewal-requests", async (c) => {
+    const parsed = SubmitSubscriptionRenewalSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Valid plan, payment method, and TrxID (min 4 chars) are required", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    // Price is strictly derived server-side from PLAN_CATALOG (client cannot spoof amount)
+    const expectedAmountPaisa = PLAN_CATALOG[parsed.data.plan_tier].pricePaisaPer30Days;
+
+    const { data, error } = await c.var.supabase
+      .from("subscription_payment_requests")
+      .insert({
+        landlord_id: c.var.userId,
+        plan_tier: parsed.data.plan_tier,
+        duration_days: 30,
+        amount_paisa: expectedAmountPaisa,
+        payment_method: parsed.data.payment_method,
+        reference_no: parsed.data.reference_no,
+        status: "pending"
+      })
+      .select("id, plan_tier, duration_days, amount_paisa, payment_method, reference_no, status, created_at")
+      .single();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "submit_renewal_request", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "subscription_payment_request",
+      entity_id: data.id,
+      action: "submit_subscription_renewal",
+      source: "ui",
+      after_data: {
+        plan_tier: data.plan_tier,
+        amount_paisa: data.amount_paisa,
+        payment_method: data.payment_method,
+        reference_no: data.reference_no
+      }
+    });
+
+    return c.json({ ok: true, data }, 201);
+  });
+
+  // Legacy endpoint locked to prevent unpaid self-upgrades
+  r.post("/subscription/activate", async (c) => {
+    const parsed = ActivateSubscriptionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Invalid subscription payload" }, 400);
+    }
+    return c.json(
+      {
+        error:
+          "Paid plan upgrades require a verified payment TrxID via /api/subscription/renewal-requests, or start your 1-time 30-day free trial via /api/subscription/trial."
+      },
+      403
+    );
   });
 
   r.patch("/profile", async (c) => {

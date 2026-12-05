@@ -57,6 +57,8 @@ export interface EvaluatedSubscription {
   unit_limit: number;
   can_add_unit: boolean;
   needs_renewal: boolean;
+  trial_used: boolean;
+  trial_eligible: boolean;
 }
 
 export function normalizePlanTier(raw: unknown): PlanTier {
@@ -68,6 +70,7 @@ export function evaluateSubscriptionStatus(params: {
   planTier: unknown;
   subscriptionStartedAt?: string | null;
   subscriptionExpiresAt?: string | null;
+  trialUsedAt?: string | null;
   unitCount: number;
   now?: Date;
 }): EvaluatedSubscription {
@@ -76,6 +79,7 @@ export function evaluateSubscriptionStatus(params: {
   const unitCount = Math.max(0, Math.floor(params.unitCount));
   const startedAt = params.subscriptionStartedAt ?? null;
   const expiresAt = params.subscriptionExpiresAt ?? null;
+  const trialUsed = Boolean(params.trialUsedAt);
 
   if (planTier === "free") {
     return {
@@ -88,7 +92,9 @@ export function evaluateSubscriptionStatus(params: {
       unit_count: unitCount,
       unit_limit: FREE_PLAN_MAX_UNITS,
       can_add_unit: unitCount < FREE_PLAN_MAX_UNITS,
-      needs_renewal: false
+      needs_renewal: false,
+      trial_used: trialUsed,
+      trial_eligible: !trialUsed
     };
   }
 
@@ -123,6 +129,8 @@ export function evaluateSubscriptionStatus(params: {
     unit_count: unitCount,
     unit_limit: unitLimit,
     can_add_unit: unitCount < unitLimit,
-    needs_renewal: status === "expired" || status === "expiring_soon"
+    needs_renewal: status === "expired" || status === "expiring_soon",
+    trial_used: trialUsed,
+    trial_eligible: false
   };
 }

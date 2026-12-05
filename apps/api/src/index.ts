@@ -56,6 +56,32 @@ export default {
       );
     }
 
+    // 3. Anti-pause DB heartbeat every 6 hours (UTC 00:00, 06:00, 12:00, 18:00) — zero PII
+    const nowUtc = new Date();
+    if (
+      nowUtc.getUTCMinutes() < 10 &&
+      nowUtc.getUTCHours() % 6 === 0 &&
+      env.SUPABASE_URL &&
+      env.SUPABASE_ANON_KEY
+    ) {
+      const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false }
+      });
+      tasks.push(
+        Promise.resolve(supabase.rpc("ping_db_health")).then(
+          ({ error }) => {
+            logSecurityEvent(error ? "warn" : "info", "supabase_db_heartbeat", {
+              ok: !error,
+              error_code: error?.code ?? null
+            });
+          },
+          () => {
+            logSecurityEvent("warn", "supabase_db_heartbeat_failed", {});
+          }
+        )
+      );
+    }
+
     if (tasks.length > 0) {
       ctx.waitUntil(Promise.allSettled(tasks));
     }
