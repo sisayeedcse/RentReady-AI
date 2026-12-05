@@ -127,4 +127,64 @@ describe("Phase 2 & 3 — AppLink 2-Way Callbacks, QR Receipt Verify & Admin Ops
     const validFmt = await app.request("/api/receipts/verify/RR-202612-ABCDEF", { method: "GET" }, env);
     expect(validFmt.status).toBe(503);
   });
+
+  it("validates public lease requests strictly and rejects malformed payloads/phones with 400", async () => {
+    const app = createApiApp();
+    const badPhone = await app.request("/api/public/lease-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        unit_id: "11111111-1111-4111-8111-111111111111",
+        applicant_name: "Tanvir Ahmed",
+        applicant_phone: "12345",
+        preferred_move_in: "2027-01-01"
+      })
+    });
+    expect(badPhone.status).toBe(400);
+
+    const validNoDb = await app.request("/api/public/lease-requests", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        unit_id: "11111111-1111-4111-8111-111111111111",
+        applicant_name: "Tanvir Ahmed",
+        applicant_phone: "01924112064",
+        preferred_move_in: "2027-01-01"
+      })
+    });
+    expect(validNoDb.status).toBe(503);
+  });
+
+  it("fails closed with 401 on subscription activation, PDPA NID verification, and lease-request inbox routes", async () => {
+    const app = createApiApp();
+    const env = { SUPABASE_URL: "https://example.supabase.co", SUPABASE_ANON_KEY: "anon" };
+    const routes: Array<[string, string, string?]> = [
+      ["POST", "/api/subscription/activate", JSON.stringify({ plan_tier: "pro", duration_days: 30 })],
+      ["POST", "/api/profile/verify-nid", JSON.stringify({ nid_number: "1234567890", date_of_birth: "1990-05-15" })],
+      [
+        "POST",
+        "/api/tenants/11111111-1111-4111-8111-111111111111/verify-nid",
+        JSON.stringify({ nid_number: "1234567890", date_of_birth: "1990-05-15" })
+      ],
+      ["GET", "/api/lease-requests"],
+      [
+        "POST",
+        "/api/lease-requests/11111111-1111-4111-8111-111111111111/decision",
+        JSON.stringify({ action: "approve" })
+      ]
+    ];
+
+    for (const [method, path, body] of routes) {
+      const res = await app.request(
+        path,
+        {
+          method,
+          headers: body ? { "Content-Type": "application/json" } : undefined,
+          body
+        },
+        env
+      );
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
+  });
 });

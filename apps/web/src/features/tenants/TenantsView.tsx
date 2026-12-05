@@ -1,6 +1,19 @@
 import { getDhakaDateString } from "@rentready/shared/date";
 import { bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
-import { DoorOpen, Pencil, Phone, Plus, Send, ShieldCheck, UserCheck, Users } from "lucide-react";
+import {
+  CheckCircle2,
+  CreditCard,
+  DoorOpen,
+  Inbox,
+  Pencil,
+  Phone,
+  Plus,
+  Send,
+  ShieldCheck,
+  UserCheck,
+  Users,
+  XCircle
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
@@ -19,6 +32,7 @@ import { apiFetch } from "../../lib/api";
 import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
 import type { SmsDraft } from "../notifications/SmsModal";
+import { NidVerifyModal } from "../settings/NidVerifyModal";
 
 interface TenantRow {
   id: string;
@@ -29,6 +43,23 @@ interface TenantRow {
   is_banglalink: boolean;
   applink_subscriber_id?: string | null;
   applink_verified_at?: string | null;
+  nid_status?: "unverified" | "verified_hashed" | "verified_ec";
+  nid_last4?: string | null;
+  nid_verified_at?: string | null;
+}
+
+interface LeaseRequestRow {
+  id: string;
+  unit_id: string;
+  applicant_name: string;
+  applicant_phone_e164: string;
+  preferred_move_in: string;
+  message?: string | null;
+  status: "pending" | "approved" | "declined";
+  created_at: string;
+  is_banglalink?: boolean;
+  units?: { id: string; unit_code: string; default_rent_paisa: number; status: string } | null;
+  properties?: { id: string; name: string; address: string; city: string } | null;
 }
 
 interface UnitRow {
@@ -61,11 +92,14 @@ export function TenantsView({
   onOpenSms?: (draft: SmsDraft) => void;
   onToast?: (msg: string) => void;
 }) {
-  const [subTab, setSubTab] = useState<"leases" | "directory">("leases");
+  const [subTab, setSubTab] = useState<"leases" | "directory" | "requests">("leases");
   const [leaseFilter, setLeaseFilter] = useState<"active" | "ended" | "all">("active");
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [tenancies, setTenancies] = useState<TenancyRow[]>([]);
+  const [leaseRequests, setLeaseRequests] = useState<LeaseRequestRow[]>([]);
+  const [decidingReqId, setDecidingReqId] = useState<string | null>(null);
+  const [nidTenant, setNidTenant] = useState<TenantRow | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [, startTransition] = useTransition();
@@ -106,20 +140,65 @@ export function TenantsView({
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [tRes, uRes, tnRes] = await Promise.all([
+      const [tRes, uRes, tnRes, lrRes] = await Promise.all([
         apiFetch<{ data: TenantRow[] }>("/api/tenants", accessToken),
         apiFetch<{ data: UnitRow[] }>("/api/units", accessToken),
-        apiFetch<{ data: TenancyRow[] }>("/api/tenancies", accessToken)
+        apiFetch<{ data: TenancyRow[] }>("/api/tenancies", accessToken),
+        apiFetch<{ data: LeaseRequestRow[] }>("/api/lease-requests", accessToken).catch(() => ({
+          data: []
+        }))
       ]);
       setTenants(tRes.data);
       setUnits(uRes.data);
       setTenancies(tnRes.data);
+      setLeaseRequests(lrRes.data ?? []);
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
       setLoading(false);
     }
   }, [accessToken, locale]);
+
+  async function decideLeaseRequest(req: LeaseRequestRow, action: "approve" | "decline") {
+    setDecidingReqId(req.id);
+    setError(null);
+    try {
+      const res = await apiFetch<{ ok: boolean; tenant_id?: string }>(
+        `/api/lease-requests/${req.id}/decision`,
+        accessToken,
+        {
+          method: "POST",
+          body: JSON.stringify({ action })
+        }
+      );
+      onToast?.(
+        action === "approve"
+          ? locale === "bn"
+            ? `${req.applicant_name}-এর আবেদন অনুমোদিত হয়েছে ও ভাড়া চুক্তি তৈরি হয়েছে!`
+            : `Approved ${req.applicant_name}'s lease request & created active tenancy!`
+          : locale === "bn"
+            ? "ভাড়ার আবেদন বাতিল করা হয়েছে।"
+            : "Lease request declined."
+      );
+      await load();
+      if (action === "approve" && onOpenSms && res.tenant_id) {
+        onOpenSms({
+          tenantId: res.tenant_id,
+          tenantName: req.applicant_name,
+          phoneE164: req.applicant_phone_e164,
+          templateType: "rent_reminder",
+          initialMessage:
+            locale === "bn"
+              ? `RentReady: অভিনন্দন ${req.applicant_name}! ফ্ল্যাট ${req.units?.unit_code ?? ""}-এর জন্য আপনার ভাড়ার আবেদন অনুমোদিত হয়েছে। ওঠার তারিখ: ${req.preferred_move_in}।`
+              : `RentReady: Welcome ${req.applicant_name}! Your lease request for Unit ${req.units?.unit_code ?? ""} has been approved. Move-in date: ${req.preferred_move_in}.`
+        });
+      }
+    } catch (err) {
+      setError(toFriendlyError(err, locale));
+    } finally {
+      setDecidingReqId(null);
+    }
+  }
 
   useEffect(() => {
     void load();
@@ -379,6 +458,11 @@ export function TenantsView({
               id: "directory",
               label: locale === "bn" ? "সকল ভাড়াটিয়া" : "All Tenants",
               count: tenants.length
+            },
+            {
+              id: "requests",
+              label: locale === "bn" ? "ভাড়ার আবেদন" : "Lease Requests",
+              count: leaseRequests.filter((r) => r.status === "pending").length
             }
           ]}
         />
@@ -585,6 +669,98 @@ export function TenantsView({
             </div>
           </Card>
         )
+      ) : subTab === "requests" ? (
+        leaseRequests.length === 0 ? (
+          <EmptyState
+            icon={<Inbox className="h-5 w-5" aria-hidden="true" />}
+            title={locale === "bn" ? "কোনো ভাড়ার আবেদন নেই" : "No incoming lease requests yet"}
+            description={
+              locale === "bn"
+                ? "প্রপার্টি ট্যাবে খালি ফ্ল্যাট পাবলিক তালিকায় (/explore) যুক্ত করলে আগ্রহী ভাড়াটিয়াদের আবেদন এখানে আসবে।"
+                : "Mark any vacant flat as publicly listed on /explore in Properties to receive tenant lease requests here."
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {leaseRequests.map((req) => (
+              <div
+                key={req.id}
+                className="surface-card flex flex-wrap items-start justify-between gap-3 rounded-xl p-4"
+              >
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-bold text-[var(--ink-primary)]">
+                      {req.applicant_name}
+                    </p>
+                    <Badge
+                      tone={
+                        req.status === "approved"
+                          ? "emerald"
+                          : req.status === "declined"
+                            ? "rose"
+                            : "amber"
+                      }
+                    >
+                      {req.status === "approved"
+                        ? locale === "bn"
+                          ? "অনুমোদিত"
+                          : "Approved"
+                        : req.status === "declined"
+                          ? locale === "bn"
+                            ? "বাতিল"
+                            : "Declined"
+                          : locale === "bn"
+                            ? "অপেক্ষমান"
+                            : "Pending"}
+                    </Badge>
+                    {req.is_banglalink && <Badge tone="emerald">Banglalink</Badge>}
+                  </div>
+                  <p className="text-xs font-semibold text-[var(--ink-secondary)]">
+                    {req.properties?.name} ·{" "}
+                    {locale === "bn"
+                      ? `ফ্ল্যাট ${req.units?.unit_code ?? ""}`
+                      : `Unit ${req.units?.unit_code ?? ""}`}{" "}
+                    {req.units?.default_rent_paisa
+                      ? `(${formatBdt(req.units.default_rent_paisa, locale)}/mo)`
+                      : ""}
+                  </p>
+                  <p className="tabular-nums text-xs text-[var(--ink-muted)]">
+                    {req.applicant_phone_e164} ·{" "}
+                    {locale === "bn" ? "ওঠার তারিখ:" : "Move-in:"} {req.preferred_move_in}
+                  </p>
+                  {req.message && (
+                    <p className="rounded-lg bg-[var(--bg-rail)] px-3 py-2 text-xs text-[var(--ink-secondary)]">
+                      "{req.message}"
+                    </p>
+                  )}
+                </div>
+
+                {req.status === "pending" && (
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      loading={decidingReqId === req.id}
+                      onClick={() => void decideLeaseRequest(req, "approve")}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {locale === "bn" ? "অনুমোদন ও চুক্তি" : "Approve & Lease"}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={decidingReqId === req.id}
+                      onClick={() => void decideLeaseRequest(req, "decline")}
+                    >
+                      <XCircle className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
+                      {locale === "bn" ? "বাতিল" : "Decline"}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )
       ) : filteredDirectory.length === 0 ? (
         <EmptyState icon={<Users className="h-5 w-5" aria-hidden="true" />} title={t(locale, "noData")} />
       ) : (
@@ -610,17 +786,25 @@ export function TenantsView({
                       </p>
                     )}
                   </div>
-                  {tn.is_banglalink && (
-                    <Badge tone="emerald">
-                      {tn.applink_verified_at
-                        ? locale === "bn"
-                          ? "বাংলালিংক SMS · OTP ✓"
-                          : "AppLink SMS · OTP ✓"
-                        : locale === "bn"
-                          ? "বাংলালিংক SMS ✓"
-                          : "AppLink SMS ✓"}
-                    </Badge>
-                  )}
+                  <div className="flex flex-col items-end gap-1">
+                    {tn.is_banglalink && (
+                      <Badge tone="emerald">
+                        {tn.applink_verified_at
+                          ? locale === "bn"
+                            ? "বাংলালিংক SMS · OTP ✓"
+                            : "AppLink SMS · OTP ✓"
+                          : locale === "bn"
+                            ? "বাংলালিংক SMS ✓"
+                            : "AppLink SMS ✓"}
+                      </Badge>
+                    )}
+                    {tn.nid_status && tn.nid_status !== "unverified" && (
+                      <Badge tone="blue">
+                        <ShieldCheck className="mr-0.5 inline h-3 w-3" aria-hidden="true" />
+                        NID ✓{tn.nid_last4 ? ` ···${tn.nid_last4}` : ""}
+                      </Badge>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
@@ -647,6 +831,16 @@ export function TenantsView({
                         }}
                       >
                         {locale === "bn" ? "বরাদ্দ করুন" : "Assign"}
+                      </Button>
+                    )}
+                    {(!tn.nid_status || tn.nid_status === "unverified") && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setNidTenant(tn)}
+                      >
+                        <CreditCard className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                        {locale === "bn" ? "NID যাচাই" : "Verify NID"}
                       </Button>
                     )}
                     {tn.is_banglalink && !tn.applink_verified_at && (
@@ -695,6 +889,25 @@ export function TenantsView({
             );
           })}
         </div>
+      )}
+
+      {/* TENANT PDPA-SAFE NID VERIFICATION MODAL */}
+      {nidTenant && (
+        <NidVerifyModal
+          open={Boolean(nidTenant)}
+          accessToken={accessToken}
+          locale={locale}
+          target={{ type: "tenant", tenantId: nidTenant.id, name: nidTenant.full_name }}
+          onClose={() => setNidTenant(null)}
+          onVerified={() => {
+            onToast?.(
+              locale === "bn"
+                ? "ভাড়াটিয়ার NID PDPA সুরক্ষিতভাবে যাচাই হয়েছে!"
+                : "Tenant NID verified (PDPA-hashed, zero raw NID stored)!"
+            );
+            void load();
+          }}
+        />
       )}
 
       {/* ADD TENANT MODAL */}

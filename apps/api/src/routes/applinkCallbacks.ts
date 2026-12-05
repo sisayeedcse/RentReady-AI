@@ -1,4 +1,8 @@
-import { ReceiptCodeSchema } from "@rentready/shared";
+import {
+  normalizeBdPhone,
+  ReceiptCodeSchema,
+  SubmitPublicLeaseRequestSchema
+} from "@rentready/shared";
 import { createClient } from "@supabase/supabase-js";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -177,6 +181,97 @@ export function createPublicAndCallbackRoutes(): Hono<{
     }
 
     return c.json({ verified: true, receipt: data }, 200);
+  });
+
+  const publicListingLimiter = createRateLimiter({
+    bucketName: "public_flat_discovery",
+    maxRequests: 60,
+    windowMs: 60_000,
+    keyBy: "ip"
+  });
+
+  const publicLeaseSubmitLimiter = createRateLimiter({
+    bucketName: "public_lease_request",
+    maxRequests: 10,
+    windowMs: 10 * 60_000,
+    keyBy: "ip"
+  });
+
+  /**
+   * Public Read-Only Vacant Flat Discovery Endpoint (Zero landlord PII, Zero service_role)
+   */
+  r.get("/public/flats", publicListingLimiter, async (c) => {
+    if (!c.env?.SUPABASE_URL || !c.env?.SUPABASE_ANON_KEY) {
+      return c.json({ error: "Listing service unavailable" }, 503);
+    }
+
+    const rawCity = (c.req.query("city") ?? "").trim().slice(0, 60);
+    const supabase = createClient(c.env.SUPABASE_URL, c.env.SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+
+    const { data, error } = await supabase.rpc("list_public_available_flats", {
+      p_city: rawCity || null
+    });
+
+    if (error) {
+      logSecurityEvent("warn", "public_flats_rpc_error", {
+        request_id: c.var.requestId,
+        code: error.code
+      });
+      return c.json({ error: "Unable to load available flats right now" }, 503);
+    }
+
+    return c.json({ data: Array.isArray(data) ? data : [] }, 200);
+  });
+
+  /**
+   * Public Lease Request Submission (Prospective Tenant -> RLS-protected lease_requests via RPC)
+   */
+  r.post("/public/lease-requests", publicLeaseSubmitLimiter, async (c) => {
+    const parsed = SubmitPublicLeaseRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Please provide your name, valid BD mobile number, and move-in date." },
+        400
+      );
+    }
+
+    let phoneE164: string;
+    try {
+      phoneE164 = normalizeBdPhone(parsed.data.applicant_phone);
+    } catch {
+      return c.json({ error: "Valid Bangladesh mobile number (01XXXXXXXXX) is required" }, 400);
+    }
+
+    if (!c.env?.SUPABASE_URL || !c.env?.SUPABASE_ANON_KEY) {
+      return c.json({ error: "Lease request service unavailable" }, 503);
+    }
+
+    const supabase = createClient(c.env.SUPABASE_URL, c.env.SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false }
+    });
+
+    const { data, error } = await supabase.rpc("submit_public_lease_request", {
+      p_unit_id: parsed.data.unit_id,
+      p_applicant_name: parsed.data.applicant_name,
+      p_applicant_phone_e164: phoneE164,
+      p_preferred_move_in: parsed.data.preferred_move_in,
+      p_message: parsed.data.message ?? null
+    });
+
+    if (error) {
+      if (error.code === "P0002") {
+        return c.json({ error: "This flat is no longer available for lease requests." }, 404);
+      }
+      logSecurityEvent("warn", "public_lease_request_rpc_error", {
+        request_id: c.var.requestId,
+        code: error.code
+      });
+      return c.json({ error: "Unable to submit lease request right now" }, 503);
+    }
+
+    return c.json({ ok: true, data }, 201);
   });
 
   return r;

@@ -9,6 +9,7 @@ import {
   CreateTenancySchema,
   CreateTenantSchema,
   CreateUnitSchema,
+  DecideLeaseRequestSchema,
   EndTenancySchema,
   evaluateSubscriptionStatus,
   FREE_PLAN_MAX_UNITS,
@@ -27,6 +28,7 @@ import {
   UpdateTenantSchema,
   UpdateUnitSchema,
   UuidSchema,
+  VerifyNidSchema,
   VerifyOtpSchema
 } from "@rentready/shared";
 import { Hono } from "hono";
@@ -559,10 +561,13 @@ export function createDomainRoutes(
       return c.json({ error: mapped.message }, mapped.status);
     }
     return c.json({
-      data: (data ?? []).map((t) => ({
-        ...t,
-        is_banglalink: isBanglalinkPrefix(t.phone_e164)
-      }))
+      data: (data ?? []).map((t) => {
+        const { nid_hash: _omitHash, ...safeTenant } = t as Record<string, unknown>;
+        return {
+          ...safeTenant,
+          is_banglalink: isBanglalinkPrefix(String(t.phone_e164 ?? ""))
+        };
+      })
     });
   });
 
@@ -2373,6 +2378,303 @@ export function createDomainRoutes(
       notifications: notifsRes.data ?? [],
       audit_logs: auditsRes.data ?? []
     });
+  });
+
+  // 13. PDPA-Safe Hashed NID Verification (Zero raw NID numbers or ID card photos stored)
+  async function computeSaltedNidHash(nidNumber: string, dob: string, saltSeed: string): Promise<string> {
+    const encoder = new TextEncoder();
+    const digest = await crypto.subtle.digest(
+      "SHA-256",
+      encoder.encode(`rentready-nid-v1:${saltSeed}:${nidNumber}:${dob}`)
+    );
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  r.post("/profile/verify-nid", async (c) => {
+    const parsed = VerifyNidSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Valid Bangladesh NID (10, 13, or 17 digits) and Date of Birth are required" },
+        400
+      );
+    }
+
+    const saltSeed = c.env.RELAY_SHARED_SECRET ?? c.var.userId;
+    const nidHash = await computeSaltedNidHash(
+      parsed.data.nid_number,
+      parsed.data.date_of_birth,
+      saltSeed
+    );
+    const nidLast4 = parsed.data.nid_number.slice(-4);
+    const verifiedAt = new Date().toISOString();
+
+    const { error } = await c.var.supabase
+      .from("profiles")
+      .update({
+        nid_hash: nidHash,
+        nid_last4: nidLast4,
+        nid_verified_at: verifiedAt,
+        nid_status: "verified_hashed"
+      })
+      .eq("id", c.var.userId);
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "verify_profile_nid", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "profile",
+      entity_id: c.var.userId,
+      action: "verify_nid_pdpa",
+      source: "ui",
+      after_data: {
+        nid_status: "verified_hashed",
+        nid_last4: nidLast4,
+        verified_at: verifiedAt
+      }
+    });
+
+    return c.json({
+      ok: true,
+      nid_status: "verified_hashed",
+      nid_last4: nidLast4,
+      nid_verified_at: verifiedAt
+    });
+  });
+
+  r.post("/tenants/:id/verify-nid", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid tenant ID" }, 400);
+
+    const parsed = VerifyNidSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Valid Bangladesh NID (10, 13, or 17 digits) and Date of Birth are required" },
+        400
+      );
+    }
+
+    const saltSeed = c.env.RELAY_SHARED_SECRET ?? c.var.userId;
+    const nidHash = await computeSaltedNidHash(
+      parsed.data.nid_number,
+      parsed.data.date_of_birth,
+      saltSeed
+    );
+    const nidLast4 = parsed.data.nid_number.slice(-4);
+    const verifiedAt = new Date().toISOString();
+
+    const { data, error } = await c.var.supabase
+      .from("tenants")
+      .update({
+        nid_hash: nidHash,
+        nid_last4: nidLast4,
+        nid_verified_at: verifiedAt,
+        nid_status: "verified_hashed"
+      })
+      .eq("id", idParsed.data)
+      .select("id, nid_status, nid_last4, nid_verified_at")
+      .single();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "verify_tenant_nid", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await c.var.supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "tenant",
+      entity_id: data.id,
+      action: "verify_tenant_nid_pdpa",
+      source: "ui",
+      after_data: {
+        nid_status: "verified_hashed",
+        nid_last4: nidLast4,
+        verified_at: verifiedAt
+      }
+    });
+
+    return c.json({ ok: true, data });
+  });
+
+  // 14. Landlord Lease Request Inbox (RLS: landlord_id = auth.uid())
+  r.get("/lease-requests", async (c) => {
+    const { data, error } = await runWithPgrst201Fallback(
+      () =>
+        c.var.supabase
+          .from("lease_requests")
+          .select("*, units(id, unit_code, default_rent_paisa, status), properties(id, name, address, city)")
+          .order("created_at", { ascending: false })
+          .limit(50),
+      () =>
+        c.var.supabase
+          .from("lease_requests")
+          .select(
+            "*, units!fk_lease_requests_unit_landlord(id, unit_code, default_rent_paisa, status), properties!fk_lease_requests_property_landlord(id, name, address, city)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(50)
+    );
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_lease_requests", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    return c.json({
+      data: (data ?? []).map((row) => ({
+        ...row,
+        is_banglalink: isBanglalinkPrefix(String(row.applicant_phone_e164 ?? ""))
+      }))
+    });
+  });
+
+  r.post("/lease-requests/:id/decision", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) return c.json({ error: "Invalid lease request ID" }, 400);
+
+    const parsed = DecideLeaseRequestSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: "Action must be approve or decline" }, 400);
+    }
+
+    const supabase = c.var.supabase;
+    const { data: reqRow, error: reqErr } = await supabase
+      .from("lease_requests")
+      .select("*")
+      .eq("id", idParsed.data)
+      .single();
+
+    if (reqErr || !reqRow) {
+      return c.json({ error: "Lease request not found" }, 404);
+    }
+
+    if (reqRow.status !== "pending") {
+      return c.json({ error: `Lease request is already ${reqRow.status}` }, 409);
+    }
+
+    const reviewedAt = new Date().toISOString();
+
+    if (parsed.data.action === "decline") {
+      const { data: declined, error: dErr } = await supabase
+        .from("lease_requests")
+        .update({ status: "declined", reviewed_at: reviewedAt })
+        .eq("id", reqRow.id)
+        .select()
+        .single();
+      if (dErr) {
+        const mapped = mapSafeDbError(dErr, "decline_lease_request", c.var.requestId);
+        return c.json({ error: mapped.message }, mapped.status);
+      }
+
+      await supabase.from("audit_logs").insert({
+        landlord_id: c.var.userId,
+        actor_user_id: c.var.userId,
+        entity_type: "lease_request",
+        entity_id: reqRow.id,
+        action: "decline_lease_request",
+        source: "ui",
+        after_data: { status: "declined" }
+      });
+
+      return c.json({ ok: true, data: declined });
+    }
+
+    // Approve: verify unit is still vacant, find/create tenant, create active tenancy, unlist unit
+    const { data: unitRow, error: uErr } = await supabase
+      .from("units")
+      .select("id, unit_code, status, default_rent_paisa")
+      .eq("id", reqRow.unit_id)
+      .single();
+
+    if (uErr || !unitRow) {
+      return c.json({ error: "Target unit not found" }, 404);
+    }
+    if (unitRow.status !== "vacant") {
+      return c.json({ error: "This unit is no longer vacant" }, 409);
+    }
+
+    let tenantId: string;
+    const { data: existingTenant } = await supabase
+      .from("tenants")
+      .select("id")
+      .eq("phone_e164", reqRow.applicant_phone_e164)
+      .limit(1)
+      .maybeSingle();
+
+    if (existingTenant?.id) {
+      tenantId = existingTenant.id;
+    } else {
+      const { data: newTenant, error: tErr } = await supabase
+        .from("tenants")
+        .insert({
+          landlord_id: c.var.userId,
+          full_name: reqRow.applicant_name,
+          phone_e164: reqRow.applicant_phone_e164,
+          notes: reqRow.message ? `Lease request note: ${reqRow.message}` : "Created via RentReady Flat Discovery"
+        })
+        .select("id")
+        .single();
+      if (tErr || !newTenant) {
+        const mapped = mapSafeDbError(tErr ?? { message: "Tenant creation failed" }, "approve_lease_tenant", c.var.requestId);
+        return c.json({ error: mapped.message }, mapped.status);
+      }
+      tenantId = newTenant.id;
+    }
+
+    const { data: tenancy, error: tnErr } = await supabase
+      .from("tenancies")
+      .insert({
+        landlord_id: c.var.userId,
+        unit_id: unitRow.id,
+        tenant_id: tenantId,
+        start_date: reqRow.preferred_move_in,
+        monthly_rent_paisa: unitRow.default_rent_paisa,
+        billing_day: 1,
+        due_day: 10,
+        status: "active"
+      })
+      .select()
+      .single();
+
+    if (tnErr || !tenancy) {
+      const mapped = mapSafeDbError(tnErr ?? { message: "Tenancy creation failed" }, "approve_lease_tenancy", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    await supabase
+      .from("units")
+      .update({ status: "occupied", is_listed_public: false })
+      .eq("id", unitRow.id);
+
+    const { data: approved } = await supabase
+      .from("lease_requests")
+      .update({ status: "approved", reviewed_at: reviewedAt })
+      .eq("id", reqRow.id)
+      .select()
+      .single();
+
+    await supabase.from("audit_logs").insert({
+      landlord_id: c.var.userId,
+      actor_user_id: c.var.userId,
+      entity_type: "lease_request",
+      entity_id: reqRow.id,
+      action: "approve_lease_request",
+      source: "ui",
+      after_data: {
+        status: "approved",
+        tenant_id: tenantId,
+        tenancy_id: tenancy.id,
+        unit_id: unitRow.id
+      }
+    });
+
+    return c.json({ ok: true, data: approved, tenant_id: tenantId, tenancy }, 200);
   });
 
   // 13. Audit Logs (append-only)

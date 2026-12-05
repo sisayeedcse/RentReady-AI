@@ -34,6 +34,8 @@ interface UnitRow {
   size_sqft?: number | null;
   default_rent_paisa: number;
   status: string;
+  is_listed_public?: boolean;
+  listing_description?: string | null;
   properties: { name: string } | null;
 }
 
@@ -84,6 +86,8 @@ export function PropertiesView({
   const [editUnitSizeSqft, setEditUnitSizeSqft] = useState("");
   const [editUnitRentBdt, setEditUnitRentBdt] = useState("");
   const [editUnitStatus, setEditUnitStatus] = useState<"vacant" | "occupied" | "maintenance">("vacant");
+  const [editUnitListedPublic, setEditUnitListedPublic] = useState(false);
+  const [editUnitListingDesc, setEditUnitListingDesc] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -235,7 +239,9 @@ export function PropertiesView({
           floor_label: editUnitFloor.trim() || null,
           size_sqft: parsedSqft && parsedSqft > 0 ? parsedSqft : null,
           default_rent_paisa: bdtToPaisa(editUnitRentBdt),
-          status: editUnitStatus
+          status: editUnitStatus,
+          is_listed_public: editUnitStatus === "vacant" ? editUnitListedPublic : false,
+          listing_description: editUnitListingDesc.trim() || null
         })
       });
       setEditingUnit(null);
@@ -570,6 +576,8 @@ export function PropertiesView({
                                 ? u.status
                                 : "vacant"
                             );
+                            setEditUnitListedPublic(Boolean(u.is_listed_public));
+                            setEditUnitListingDesc(u.listing_description ?? "");
                           }}
                           aria-label={
                             locale === "bn"
@@ -970,6 +978,48 @@ export function PropertiesView({
                 </option>
               </Select>
             </Field>
+            {editUnitStatus === "vacant" && (
+              <div className="space-y-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs text-emerald-950">
+                  <input
+                    type="checkbox"
+                    checked={editUnitListedPublic}
+                    onChange={(e) => setEditUnitListedPublic(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[#046c4e]"
+                  />
+                  <span>
+                    <strong className="block font-bold">
+                      {locale === "bn"
+                        ? "খালি ফ্ল্যাটটি পাবলিক তালিকায় দেখান (/explore)"
+                        : "List this vacant flat publicly on /explore"}
+                    </strong>
+                    <span className="text-[11px] opacity-85">
+                      {locale === "bn"
+                        ? "আগ্রহী ভাড়াটিয়ারা ফ্ল্যাটটি দেখে সরাসরি ভাড়ার আবেদন পাঠাতে পারবে।"
+                        : "Prospective tenants can discover this flat and submit a lease request."}
+                    </span>
+                  </span>
+                </label>
+                {editUnitListedPublic && (
+                  <Field
+                    id="edit-unit-listing-desc"
+                    label={locale === "bn" ? "ফ্ল্যাটের সংক্ষিপ্ত বিবরণ (ঐচ্ছিক)" : "Listing Highlights (Optional)"}
+                  >
+                    <Input
+                      id="edit-unit-listing-desc"
+                      maxLength={500}
+                      value={editUnitListingDesc}
+                      onChange={(e) => setEditUnitListingDesc(e.target.value)}
+                      placeholder={
+                        locale === "bn"
+                          ? "যেমন: ৩ বেড, ২ বাথ, দক্ষিণমুখী, লিফট ও গ্যাস আছে"
+                          : "e.g. 3 Bed, 2 Bath, South-facing, Lift & Gas available"
+                      }
+                    />
+                  </Field>
+                )}
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="secondary" onClick={() => setEditingUnit(null)}>
                 {t(locale, "cancel")}

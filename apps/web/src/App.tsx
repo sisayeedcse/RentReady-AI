@@ -86,9 +86,19 @@ const SubscriptionModal = lazy(() =>
     default: m.SubscriptionModal
   }))
 );
+const NidVerifyModal = lazy(() =>
+  import("./features/settings/NidVerifyModal").then((m) => ({
+    default: m.NidVerifyModal
+  }))
+);
 const VerifyReceiptView = lazy(() =>
   import("./features/finance/VerifyReceiptView").then((m) => ({
     default: m.VerifyReceiptView
+  }))
+);
+const ExploreFlatsView = lazy(() =>
+  import("./features/public/ExploreFlatsView").then((m) => ({
+    default: m.ExploreFlatsView
   }))
 );
 const AdminPanelView = lazy(() =>
@@ -122,6 +132,11 @@ function getInitialLegalDoc(): LegalDocType | null {
 function getInitialVerifyReceiptCode(): string | null {
   const match = window.location.pathname.match(/^\/verify\/(RR-\d{6}-[A-Za-z0-9]{6})\/?$/i);
   return match?.[1] ? match[1].toUpperCase() : null;
+}
+
+function getInitialExploreMode(): boolean {
+  const path = window.location.pathname.toLowerCase();
+  return path === "/explore" || path === "/explore/" || path === "/flats" || path === "/flats/";
 }
 
 function getInitials(name: string, email?: string): string {
@@ -188,10 +203,15 @@ export function App() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(getInitialLegalDoc);
   const [verifyCode, setVerifyCode] = useState<string | null>(getInitialVerifyReceiptCode);
+  const [exploreMode, setExploreMode] = useState<boolean>(getInitialExploreMode);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
+  const [nidModalOpen, setNidModalOpen] = useState(false);
   const [subscription, setSubscription] = useState<EvaluatedSubscription | null>(null);
+  const [nidStatus, setNidStatus] = useState<"unverified" | "verified_hashed" | "verified_ec">("unverified");
+  const [nidLast4, setNidLast4] = useState<string | null>(null);
+  const [nidVerifiedAt, setNidVerifiedAt] = useState<string | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
   const [phoneVerifiedAt, setPhoneVerifiedAt] = useState<string | null>(null);
@@ -342,6 +362,9 @@ export function App() {
         setProfilePhone(resolvedPhone);
         setPhoneVerifiedAt(res.data?.phone_verified_at ?? null);
         setSubscription(res.data?.subscription ?? null);
+        setNidStatus(res.data?.nid_status ?? "unverified");
+        setNidLast4(res.data?.nid_last4 ?? null);
+        setNidVerifiedAt(res.data?.nid_verified_at ?? null);
         setClosureRequestedAt(res.data?.closure_requested_at ?? null);
         if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
           setLocale(res.data.preferred_lang);
@@ -514,6 +537,36 @@ export function App() {
     );
   }
 
+  // Public Vacant Flat Discovery & Lease Request page (/explore) — zero login needed!
+  if (exploreMode) {
+    return (
+      <Suspense
+        fallback={
+          <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-sm font-semibold text-[var(--ink-muted)]">
+            {locale === "bn" ? "খালি ফ্ল্যাট লোড হচ্ছে..." : "Loading available flats..."}
+          </div>
+        }
+      >
+        <ExploreFlatsView
+          locale={locale}
+          theme={theme}
+          largeText={largeText}
+          onToggleLocale={toggleLocale}
+          onToggleTheme={toggleTheme}
+          onToggleLargeText={toggleLargeText}
+          onBackHome={() => {
+            setExploreMode(false);
+            try {
+              window.history.replaceState({}, "", "/");
+            } catch {
+              // Ignore history errors
+            }
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   if (!session) {
     return (
       <>
@@ -521,6 +574,14 @@ export function App() {
           locale={locale}
           onToggleLocale={toggleLocale}
           onOpenLegal={setLegalDoc}
+          onOpenExplore={() => {
+            setExploreMode(true);
+            try {
+              window.history.pushState({}, "", "/explore");
+            } catch {
+              // Ignore history errors
+            }
+          }}
         />
         {legalDoc && (
           <Suspense fallback={null}>
@@ -1405,12 +1466,19 @@ export function App() {
             initialName={cleanUserName}
             initialPhone={profilePhone}
             phoneVerifiedAt={phoneVerifiedAt}
+            nidStatus={nidStatus}
+            nidLast4={nidLast4}
+            nidVerifiedAt={nidVerifiedAt}
             closureRequestedAt={closureRequestedAt}
             onClose={() => setSettingsOpen(false)}
             onToast={showToast}
             onOpenOtpVerify={(phoneToVerify) => {
               setSettingsOpen(false);
               setOtpModalState({ open: true, phone: phoneToVerify, isPostSignup: false });
+            }}
+            onOpenNidVerify={() => {
+              setSettingsOpen(false);
+              setNidModalOpen(true);
             }}
             onClosureRequested={(ts) => {
               setClosureRequestedAt(ts);
@@ -1468,6 +1536,33 @@ export function App() {
             locale={locale}
             onClose={() => setSmsDraft(null)}
             onSent={showToast}
+          />
+        </Suspense>
+      )}
+
+      {nidModalOpen && (
+        <Suspense fallback={null}>
+          <NidVerifyModal
+            open={nidModalOpen}
+            accessToken={token}
+            locale={locale}
+            target={{
+              type: "profile",
+              name: cleanUserName || (locale === "bn" ? "বাড়িওয়ালা" : "Landlord")
+            }}
+            onClose={() => setNidModalOpen(false)}
+            onVerified={({ nid_status, nid_last4, nid_verified_at }) => {
+              setNidStatus(
+                nid_status === "verified_ec" ? "verified_ec" : "verified_hashed"
+              );
+              setNidLast4(nid_last4);
+              setNidVerifiedAt(nid_verified_at);
+              showToast(
+                locale === "bn"
+                  ? `NID (******${nid_last4}) PDPA সুরক্ষিতভাবে যাচাই হয়েছে!`
+                  : `NID (******${nid_last4}) verified & privacy-hashed!`
+              );
+            }}
           />
         </Suspense>
       )}

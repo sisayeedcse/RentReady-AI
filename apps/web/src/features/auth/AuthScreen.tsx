@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  Home,
   KeyRound,
   Lock,
   Mail,
@@ -42,11 +43,13 @@ function getPasswordStrength(pw: string): { score: number; labelBn: string; labe
 export function AuthScreen({
   locale,
   onToggleLocale,
-  onOpenLegal
+  onOpenLegal,
+  onOpenExplore
 }: {
   locale: Locale;
   onToggleLocale: () => void;
   onOpenLegal: (doc: LegalDocType) => void;
+  onOpenExplore?: () => void;
 }) {
   const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [email, setEmail] = useState("");
@@ -314,17 +317,25 @@ export function AuthScreen({
             </div>
           </div>
 
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onToggleLocale}
-            aria-label={
-              locale === "bn" ? "Switch language to English" : "ভাষা বাংলায় পরিবর্তন করুন"
-            }
-          >
-            <Globe className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-            <span>{t(locale, "switchLang")}</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            {onOpenExplore && (
+              <Button variant="subtle" size="sm" onClick={onOpenExplore}>
+                <Home className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{locale === "bn" ? "খালি ফ্ল্যাট খুঁজুন" : "Browse Flats"}</span>
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onToggleLocale}
+              aria-label={
+                locale === "bn" ? "Switch language to English" : "ভাষা বাংলায় পরিবর্তন করুন"
+              }
+            >
+              <Globe className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              <span>{t(locale, "switchLang")}</span>
+            </Button>
+          </div>
         </header>
 
         {/* Centered Form Panel */}

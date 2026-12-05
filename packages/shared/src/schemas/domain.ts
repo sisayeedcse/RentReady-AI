@@ -63,7 +63,9 @@ export const UpdateUnitSchema = z
     floor_label: z.string().trim().max(40).nullable().optional(),
     size_sqft: z.number().int().positive().max(50000).nullable().optional(),
     default_rent_paisa: PositivePaisaSchema.optional(),
-    status: z.enum(["vacant", "occupied", "maintenance"]).optional()
+    status: z.enum(["vacant", "occupied", "maintenance"]).optional(),
+    is_listed_public: z.boolean().optional(),
+    listing_description: z.string().trim().max(500).nullable().optional()
   })
   .refine((v) => Object.keys(v).length > 0, {
     message: "At least one unit field is required"
@@ -250,4 +252,8 @@ export const SubmitPublicLeaseRequestSchema = z.object({
     .trim()
     .refine(isValidIsoCalendarDate, "Valid move-in date (YYYY-MM-DD) is required"),
   message: z.string().trim().max(500).optional()
+});
+
+export const DecideLeaseRequestSchema = z.object({
+  action: z.enum(["approve", "decline"])
 });

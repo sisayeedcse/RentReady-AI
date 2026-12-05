@@ -4,6 +4,7 @@ import type { EvaluatedSubscription } from "@rentready/shared/subscription";
 import {
   AlertTriangle,
   CheckCircle2,
+  CreditCard,
   Download,
   Mail,
   Phone,
@@ -48,10 +49,14 @@ export function ProfileSettingsModal({
   initialName,
   initialPhone,
   phoneVerifiedAt,
+  nidStatus,
+  nidLast4,
+  nidVerifiedAt,
   closureRequestedAt,
   onClose,
   onSaved,
   onOpenOtpVerify,
+  onOpenNidVerify,
   onClosureRequested,
   onToast
 }: {
@@ -62,10 +67,14 @@ export function ProfileSettingsModal({
   initialName: string;
   initialPhone: string;
   phoneVerifiedAt?: string | null;
+  nidStatus?: "unverified" | "verified_hashed" | "verified_ec";
+  nidLast4?: string | null;
+  nidVerifiedAt?: string | null;
   closureRequestedAt?: string | null;
   onClose: () => void;
   onSaved: (profile: ProfileData) => void;
   onOpenOtpVerify?: (phoneToVerify: string) => void;
+  onOpenNidVerify?: () => void;
   onClosureRequested?: (requestedAt: string) => void;
   onToast?: (msg: string) => void;
 }) {
@@ -296,6 +305,40 @@ export function ProfileSettingsModal({
                 </Button>
               );
             })()}
+          </div>
+        </div>
+
+        {/* PDPA-Safe Landlord NID Verification Card */}
+        <div className="rounded-xl border border-sky-200/80 bg-sky-50/50 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-bold text-sky-900">
+                  {locale === "bn" ? "মালিকের NID যাচাইকরণ (PDPA)" : "Landlord NID Verification (PDPA)"}
+                </p>
+                {nidStatus && nidStatus !== "unverified" && (
+                  <Badge tone="emerald">
+                    <ShieldCheck className="mr-0.5 inline h-3 w-3" aria-hidden="true" />
+                    NID ✓{nidLast4 ? ` ···${nidLast4}` : ""}
+                  </Badge>
+                )}
+              </div>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--ink-secondary)]">
+                {nidStatus && nidStatus !== "unverified"
+                  ? locale === "bn"
+                    ? `আপনার NID (******${nidLast4 ?? ""}) নিরাপদভাবে হ্যাশ ও যাচাইকৃত${nidVerifiedAt ? ` (${formatDhakaDateTime(nidVerifiedAt, locale)})` : ""} — পাবলিক লিস্টিংয়ে ট্রাস্ট ব্যাজ দেখাবে।`
+                    : `NID (******${nidLast4 ?? ""}) verified & privacy-hashed${nidVerifiedAt ? ` on ${formatDhakaDateTime(nidVerifiedAt, locale)}` : ""} — shows Trust Badge on /explore listings.`
+                  : locale === "bn"
+                    ? "কোনো মূল NID ছবি বা নম্বর সংরক্ষণ ছাড়াই (SHA-256 হ্যাশ) মালিক হিসেবে NID যাচাই করুন।"
+                    : "Verify your Bangladesh NID (SHA-256 hashed, zero raw NID/photos stored) to unlock the Verified Owner badge."}
+              </p>
+            </div>
+            {onOpenNidVerify && (!nidStatus || nidStatus === "unverified") && (
+              <Button type="button" variant="secondary" size="sm" onClick={onOpenNidVerify}>
+                <CreditCard className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
+                {locale === "bn" ? "NID যাচাই" : "Verify NID"}
+              </Button>
+            )}
           </div>
         </div>
 
