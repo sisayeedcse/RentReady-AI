@@ -2,9 +2,9 @@
 
 **Project:** RentReady AI — Team **The Nerds** (AppQuest 2.0, Inter-University Track)  
 **Live Production URL:** `https://rentready-ai.thenerds.workers.dev`  
-**Live Public Flat Discovery:** `https://rentready-ai.thenerds.workers.dev/explore`  
+**Live Connected Marketplace (Zero Login):** `https://rentready-ai.thenerds.workers.dev/explore` *(alias: `/marketplace`)*  
 **Live AppLink Relay:** `https://rentready-applink-relay.onrender.com` *(v0.3.2 • Fixie Static IPv4: `52.87.82.133`, `52.5.155.132`)*  
-**Target Pilot Cohort:** 5–10 Dhaka Residential Landlords (Free 2-Flat Tier, 1-Time 30-Day Pro Trial, or Verified 30-Day Paid Pro)
+**Target Pilot Cohort:** 5–10 Dhaka Residential Landlords & Wave 1 University Corridor (15–25 landlords/student messes)
 
 ---
 
@@ -14,17 +14,12 @@
 
 Every technical, security, database, backup, and frontend safeguard is automated in the repository. Only **two external provider dashboard actions** are required before inviting 5–10 real Dhaka landlords:
 
-#### A. Configure Custom SMTP in Supabase Auth (5 Minutes, Free Tier)
-Supabase's built-in email sender is strictly rate-limited to **2–4 emails/hour**, which will block real landlord signups and password resets during pilot onboarding.
+#### A. Configure Custom SMTP in Supabase Auth (or Hackathon Toggle)
+Supabase's built-in email sender is strictly rate-limited to **2 emails/hour** project-wide.
 
-1. Create a free account on **Brevo** (`brevo.com`, 300 transactional emails/day free) or **Resend** (`resend.com`, 100 emails/day free).
-2. Verify a sender email address (or custom domain) and copy your **SMTP Host**, **Port (`587`)**, **Username**, and **SMTP API Key / Password**.
-3. Open **Supabase Dashboard** → Project `ffpcrqootfgvbiuluqkk` → **Authentication** → **SMTP Settings**.
-4. Toggle **Enable Custom SMTP** ON and enter:
-   - **Sender email:** your verified sender (e.g., `no-reply@rentready.app` or verified Brevo address)
-   - **Sender name:** `RentReady AI`
-   - **Host / Port / Username / Password:** from Brevo or Resend
-5. Click **Save** and verify by registering a test landlord account and confirming instant receipt of the confirmation email.
+- **Fastest Option (No Custom Domain Needed, 2 Minutes):** Use **Gmail SMTP with a Google App Password** (`smtp.gmail.com`, Port `465`, Username `your@gmail.com`, Password = 16-char Google App Password) — delivers directly to Primary Inbox (500 emails/day free).
+- **Custom Domain Option (Recommended Once Domain Purchased):** Verify your domain in **Resend** (`smtp.resend.com`, Port `465`, Username `resend`, Password = `re_...` API key — 3,000 emails/month free).
+- **Zero-SMTP Hackathon Workaround:** In Supabase → *Authentication → Providers → Email*, toggle **Confirm email** → **OFF** so unlimited judges/testers can register instantly while Banglalink signups still verify via live AppLink OTP SMS.
 
 #### B. Promote AppLink App `APP_019181` to Active Production
 - In build/test phase, AppLink `APP_019181` has **Subscription Check: OFF** and **Mobile Masking: OFF**, verified live with `statusCode: "S1000"` (`requestId: "1120223510473842"` for SMS, `referenceNo: "1120112270073624"` for OTP) on whitelisted Banglalink test numbers (`tel:8801924112064`).
@@ -33,16 +28,18 @@ Supabase's built-in email sender is strictly rate-limited to **2–4 emails/hour
 
 ---
 
-### 2. Pilot Billing & Subscription Operations (Zero Self-Upgrade Security)
+### 2. Pilot Billing, Marketplace Boosts & Subscription Operations (Zero Self-Upgrade Security)
 
-Migration `010` enforces strict commercial billing isolation at the PostgreSQL RPC & RLS level:
+Migrations `010` & `011` enforce strict commercial billing isolation at the PostgreSQL RPC & RLS level:
 
-1. **Free Tier (৳0/mo):** Up to **2 flats** permanently (`POST /api/units` returns `403 PLAN_LIMIT_REACHED` on unit #3).
+1. **Free Tier (৳0/mo):** Up to **2 flats** permanently (`POST /api/units` returns `403 PLAN_LIMIT_REACHED` on unit #3) + free basic Marketplace listing.
 2. **One-Time 30-Day Free Pro Trial:** Landlords with `trial_used_at IS NULL` can click **"Start 30-Day Free Pro Trial"** inside the Subscription modal (`POST /api/subscription/trial` → atomic `start_free_trial_subscription()` RPC). Once used, `trial_used_at` is permanently stamped and cannot be replayed.
-3. **Verified Paid 30-Day Pro Renewal (৳350/mo) / Multi-Building (৳1,200/mo):**
-   - Landlord pays via bKash/Nagad/Bank and submits their **Transaction ID (TrxID)** in the Subscription modal (`POST /api/subscription/renewal-requests`). Server computes `amount_paisa` deterministically from `PLAN_CATALOG` (never trusting client prices).
-   - Landlord can only `SELECT` and `INSERT` their own `subscription_payment_requests` rows (zero `UPDATE`/`DELETE` RLS policies).
-   - A `super_admin` opens **Admin Ops → Paid 30-Day Renewal Verification Queue**, verifies the TrxID against the bKash/Nagad merchant statement, and clicks **`Approve (+30d)`** (which atomically stacks +30 days from `GREATEST(NOW(), subscription_expires_at)` and logs an audit entry) or **`Reject`** (with reason).
+3. **Verified Paid 30-Day Pro Renewal (৳350/30d) / Multi-Building (৳1,200/30d):**
+   - Landlord pays via bKash/Nagad/Bank and submits their **TrxID** (`POST /api/subscription/renewal-requests`). Server computes `amount_paisa` deterministically from `PLAN_CATALOG`.
+   - A `super_admin` opens **Admin Ops → Paid 30-Day Renewal Verification Queue**, verifies the TrxID, and clicks **`Approve (+30d)`** or **`Reject`**.
+4. **Verified Marketplace Featured Boosts (`৳199/7d`, `৳499/30d`, `৳999 Promo Pack`):**
+   - Landlord clicks **"Boost Listing"** on any vacant flat in `PropertiesView` (`POST /api/marketplace/boost-requests`, server-priced from `BOOST_CATALOG`) and submits their bKash/Nagad TrxID.
+   - A `super_admin` approves in **Admin Ops → Marketplace Featured Boost Queue**, atomically pinning the listing to the top of `/explore` with a gold **Featured** badge for the paid duration.
 
 ---
 
@@ -82,12 +79,12 @@ Migration `010` enforces strict commercial billing isolation at the PostgreSQL R
 
 ### 3:45 – 4:25 | Act 4: Engineering & Telco Credibility
 - **How we solved AppLink `E1303` at \$0/mo:** Cloudflare Workers Anycast IPs trigger AppLink `E1303`. We built a Dockerized HMAC-SHA256 + nonce static-IP relay (`services/applink-relay` v0.3.2) over Fixie Static IPv4 (`52.87.82.133`, `52.5.155.132`), kept warm by Cloudflare Cron, strictly validating `body.statusCode === "S1000"` instead of trusting HTTP `200 OK`.
-- **Security & PDPA Compliance:** 10 sequential SQL migrations, 24/24 tables protected by Row-Level Security (`landlord_id = auth.uid()`), zero `service_role` in any API route, salted SHA-256 NID verification (zero raw NID or NID photos stored), nightly automated backups, and **100% passing automated Vitest suite with 0 production vulnerabilities**.
+- **Security & PDPA Compliance:** 11 sequential SQL migrations, 25/25 tables protected by Row-Level Security (`landlord_id = auth.uid()`), zero `service_role` in any API route, zero-float integer paisa + integer GPS (`lat_e6`/`lng_e6`), salted SHA-256 NID verification (zero raw NID or photos stored), nightly automated backups, and **108/108 passing automated Vitest tests with 0 security vulnerabilities**.
 
-### 4:25 – 5:00 | Act 5: Business Model & Pilot Readiness
-- **Clear Freemium Monetization (Mentor-aligned):** **Free Starter (1–2 flats, ৳0/mo)** → **1-time 30-day Free Pro Trial** → **Landlord Pro (3–25 flats, ৳350/mo, 30-day cycle with admin-verified bKash/Nagad renewal queue)** → **Multi-Building (26+ flats, ৳1,200/mo)**.
-- **Unit Economics:** ~৳61–98 COGS/landlord/mo → **~74% gross margin**; just **30 paying Pro landlords** cover full 100-landlord infrastructure.
-- **Close:** "RentReady AI isn't a mockup—it is live at `rentready-ai.thenerds.workers.dev`, verified `S1000` on Banglalink AppLink `APP_019181`, and ready to onboard our first 5–10 Dhaka pilot landlords this week."
+### 4:25 – 5:00 | Act 5: Dual Business Model & Marketplace Ecosystem
+- **Dual Monetization (Mentor-aligned):** **Free Starter (1–2 flats, ৳0)** → **1-time 30-day Free Pro Trial** → **Landlord Pro (৳350/30d)** / **Dorm & Multi-Building (৳799–৳1,200/30d)** PLUS **Pay-Per-Vacancy Marketplace Boosts (`৳199/7d`, `৳499/30d`, `৳999 Promo Pack`)** verified in Admin Ops.
+- **Unit Economics:** ~৳61–98 COGS/landlord/mo → **~72–76% blended gross margin**; Month-6 target of 100 landlords (35 Pro + 5 Multi + 20 boosts) reaches **৳24,650+/mo (cash-flow positive)**.
+- **Close:** "RentReady AI is a live full-lifecycle ecosystem at `rentready-ai.thenerds.workers.dev` (with our zero-broker Family & Student Marketplace at `/explore`), verified `S1000` on Banglalink AppLink `APP_019181`, and ready for our Dhaka pilot & Wave 1 campus corridor today."
 
 ---
 
@@ -147,7 +144,7 @@ If judges ask about monetization, accessibility, or trust:
 1. Toggle **Dark Mode** + **Large Text (`A+`)** + **Easy Mode (`সহজ মোড`)** in 3 taps.
 2. Open **Subscription Modal**: show the **Free 2-Flat Limit**, **1-Time 30-Day Free Pro Trial**, and **bKash/Nagad Renewal Request Queue** verified in **Admin Ops**.
 3. Open **Profile / Tenant NID Badge**: show PDPA-safe salted SHA-256 verification (zero raw NID or photo stored).
-4. Switch to `/explore`: click **"Listen" (শুনুন)** on an available flat card to hear the **Bangla TTS voice readout** for tech-illiterate prospective tenants, then show a lease request arriving in the landlord's **Tenants → Lease Requests** inbox.
+4. Switch to `/explore` (Connected Marketplace): tap **Student Dorm / Mess** or **Family Flat**, tap **Find Near Me** / **Bashundhara (NSU / IUB)**, tap the **Mic** for Bangla voice search, click **"Listen" (`শুনুন`)** on a **Featured Verified** flat card to hear the **Bangla TTS voice readout**, and submit a zero-login lease request into the landlord's **Tenants → Lease Requests** inbox.
 
 ---
 

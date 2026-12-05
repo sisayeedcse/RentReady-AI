@@ -1,8 +1,8 @@
 # RentReady AI — Local Setup & Production Deployment Guide
 
-**Last Updated:** 2026-11-29  
-**Live Production URL:** `https://rentready-ai.thenerds.workers.dev`  
-**Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com`
+**Last Updated:** 2026-12-05  
+**Live Production URL:** `https://rentready-ai.thenerds.workers.dev` *(Connected Marketplace: `/explore` & `/marketplace`)*  
+**Live AppLink Relay URL:** `https://rentready-applink-relay.onrender.com` *(v0.3.2)*
 
 This guide covers:
 1. **Running 100% locally on Windows** (before deploying anything to the cloud).
@@ -13,19 +13,23 @@ This guide covers:
 
 ## Part A: Run Locally on Windows First (5 Minutes)
 
-### 1. Supabase Database Setup (7 Sequential Migrations)
+### 1. Supabase Database Setup (11 Sequential Migrations — 25 RLS Tables)
 1. Create a project at `https://supabase.com/dashboard` (Region: Singapore `ap-southeast-1`).
-2. Open **SQL Editor** and run all **7 sequential migrations** in exact order:
-   - `supabase/migrations/20261122000001_initial_schema.sql`
+2. Run all **11 sequential migrations** in exact order (via `supabase db push` or SQL Editor):
+   - `supabase/migrations/20261122000001_initial_schema.sql` *(19 core integer-paisa ledger tables)*
    - `supabase/migrations/20261122000002_views_and_rpcs.sql`
    - `supabase/migrations/20261122000003_rls_policies.sql`
    - `supabase/migrations/20261124000004_security_hardening.sql`
    - `supabase/migrations/20261125000005_drop_duplicate_single_fks.sql`
-   - `supabase/migrations/20261129000006_release_b_media_and_otp.sql` *(adds `otp_verifications`, `media_attachments`, and `profiles` OTP/PDPA closure columns — 21 RLS tables total)*
-   - `supabase/migrations/20261201000007_applink_subscriber_id.sql` *(adds validated masked `applink_subscriber_id` on `profiles` & `tenants` and `applink_verified_at` on `tenants`)*
+   - `supabase/migrations/20261129000006_release_b_media_and_otp.sql` *(+`otp_verifications`, `media_attachments`)*
+   - `supabase/migrations/20261201000007_applink_subscriber_id.sql` *(masked `applink_subscriber_id`)*
+   - `supabase/migrations/20261201000008_platform_ops_and_applink_callbacks.sql` *(+`platform_admins`, QR `verify_receipt_public`, scheduled billing cron, Admin Ops RPCs)*
+   - `supabase/migrations/20261205000009_subscriptions_nid_listings.sql` *(+`lease_requests`, 30-day Pro subscriptions, PDPA salted SHA-256 NID, public listing discovery)*
+   - `supabase/migrations/20261205000010_pilot_billing_and_health.sql` *(+`subscription_payment_requests`, 1-time 30-day Free Pro Trial, super-admin renewal review RPCs, `ping_db_health()` heartbeat)*
+   - `supabase/migrations/20261205000011_marketplace_discovery_and_boosts.sql` *(+`listing_boost_requests`, zero-float `lat_e6`/`lng_e6` GPS, Family/Student Dorm categories, amenities, Admin Boost Queue — **25 RLS tables total**)*
 3. Under **Authentication → Providers → Email**:
-   - For **commercial production** (with custom SMTP such as Resend): keep **Confirm email ENABLED**.
-   - For **hackathon testing / staging** (avoiding Supabase Free Tier's 2–4 emails/hour default SMTP cap): toggle **Confirm email OFF** or attach a custom SMTP provider.
+   - For **commercial pilot / production**: attach a custom SMTP provider (Gmail App Password `smtp.gmail.com:465`, Resend `smtp.resend.com:465`, or Brevo) and keep **Confirm email ENABLED**.
+   - For **hackathon testing / zero-SMTP staging** (avoiding Supabase Free Tier's 2 emails/hour default cap): toggle **Confirm email OFF**.
    - Set **Minimum password length** to **8**, and set **Site URL** + **Redirect URLs** to your deployed `https://...` origin.
 4. Copy **Project URL** and **anon public key** from **Project Settings → API**. Never use `service_role` in user-facing routes.
 
@@ -113,7 +117,7 @@ Never send real SMS inside automated CI tests. For manual verification against a
 $env:APPLINK_RELAY_URL="https://rentready-applink-relay.onrender.com"
 node scripts/test-applink-relay.mjs +88019XXXXXXXX
 ```
-Expected result once AppLink whitelists the Fixie IPs: `statusCode: "S1000"` with a live `requestId`.
+Expected result on whitelisted Banglalink test numbers (verified live on `APP_019181` with Subscription Check & Mobile Masking OFF): `statusCode: "S1000"` with a live `requestId` (e.g., `1120223510473842`).
 
 ---
 
@@ -131,10 +135,11 @@ It installs Node 22, pnpm `10.33.0`, locked-down `systemd` service bound to `127
 
 `.github/workflows/deploy.yml` runs automatically on every `git push origin main` (and via manual **Actions → Deploy Production → Run workflow**):
 
-1. **Verify Gate (`verify`):** Runs secret leak scan, `pnpm typecheck`, and all automated Vitest tests (zero live SMS in CI), and detects which targets changed (`supabase/migrations/**`, `apps/web|api|packages/shared/**`, `services/applink-relay/**`).
+1. **Verify Gate (`verify`):** Runs secret leak scan, `pnpm typecheck`, and all **108/108 automated Vitest tests** (zero live SMS in CI), and detects which targets changed (`supabase/migrations/**`, `apps/web|api|packages/shared/**`, `services/applink-relay/**`).
 2. **Supabase (`deploy-supabase`):** Runs `supabase db push` when `supabase/migrations/**` changes.
-3. **Cloudflare (`deploy-cloudflare`):** Waits for `verify` + `deploy-supabase`, builds the SPA with zero `.map` files, runs `wrangler deploy`, and probes live `/api/health` (`200`) + `/api/profile` (`401`).
+3. **Cloudflare (`deploy-cloudflare`):** Waits for `verify` + `deploy-supabase`, builds the SPA with zero `.map` files, runs `wrangler deploy`, and runs **8 post-deploy smoke checks** (`/api/health` 200, `/api/profile` 401, `/api/public/flats` 200, `/explore` 200, `/marketplace` 200, `/verify/...` 200, `/sw.js` 200, `/manifest.webmanifest` 200).
 4. **Render Relay (`deploy-render`):** Triggers Render's HTTPS Deploy Hook (`https://api.render.com/deploy/...`) when `services/applink-relay/**` changes.
+5. **Nightly Automated Backups (`.github/workflows/daily-backup.yml`):** Runs every night at **02:00 AM BST (`20:00 UTC`)** (and via manual `workflow_dispatch`), archiving compressed `schema.sql.gz` + `data.sql.gz` for 30 days using the existing Supabase GitHub secrets.
 
 ### One-Time Setup: GitHub Repository Secrets
 Add these under **GitHub Repo → Settings → Secrets and variables → Actions** *(each target skips gracefully until its secrets are set)*:
