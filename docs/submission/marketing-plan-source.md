@@ -14,7 +14,7 @@
 
 ## Page 2 — Broad Multi-Segment Audience & Non-Tech UX
 - **4 Target Segments:** (A) Small Building Owners (3–20 flats), (B) Senior/Non-Tech Landlords (45–70 yrs via Easy Mode `সহজ মোড`, Dark/Light, `A+`), (C) University Students (Dorms, Messes, Seats near NSU/IUB/AIUB/BRAC/EWU/DIU/UIU/DU/BUET), (D) Urban Families & First-Time Smartphone Users.
-- **Non-Tech UX Solutions Live Today:** Zero login wall to browse/apply, 1-tap Area/University chips + GPS "Find Near Me", Bangla Voice Search + 1-tap Bangla TTS Readout (`শুনুন`), Large Text (`A+`), Dark/Light Mode, and 1-tap WhatsApp sharing.
+- **Non-Tech Native-App UX Live Today (Verified at `390×844` Mobile & `1440×900` Desktop):** Zero login wall to browse/apply, frosted glass native app bar, **Heritage Emerald Wallet Hero + Animated Collection Ring** & **4-Icon Quick-Action Dock** for landlords, floating 5-slot bottom nav + glowing Bangla Mic FAB, spring bottom-sheet modals, `16px` anti-zoom mobile inputs, `44px+` snap-scrolling Area/University & Budget chips, GPS "Find Near Me", Bangla Voice Search + 1-tap Bangla TTS Readout (`শুনুন`), Large Text (`A+`), Stone-Mint Light / Obsidian-Pine Dark Mode, and 1-tap WhatsApp sharing.
 
 ## Page 3 — Hyper-Local Go-To-Market Wedge (Beating the Cold-Start Trap)
 - **Never launch nationwide on Day 1.** Dominate one 2 km campus/residential corridor at a time:

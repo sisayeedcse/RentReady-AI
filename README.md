@@ -6,7 +6,7 @@
 **Live Connected Marketplace (Zero Login):** `https://rentready-ai.thenerds.workers.dev/explore` *(alias: `/marketplace`)*  
 **Live AppLink Fixed-IP Relay:** `https://rentready-applink-relay.onrender.com` *(v0.3.2 • Fixie Static IPv4: `52.87.82.133`, `52.5.155.132`)*
 
-> **Production Proof:** **\$0/mo Full Stack** • **108 / 108 Automated Vitest Tests Passing** • **0 Security Audit Vulnerabilities** • **11 SQL Migrations / 25 RLS Tables** • **Live Unmasked Banglalink AppLink `S1000` Verified (SMS + OTP)**
+> **Production Proof:** **\$0/mo Full Stack** • **108 / 108 Automated Vitest Tests Passing** • **0 Security Audit Vulnerabilities** • **11 SQL Migrations / 25 RLS Tables** • **Native Mobile-App UI Verified at `390×844` & `1440×900`** • **Live Unmasked Banglalink AppLink `S1000` Verified (SMS + OTP)**
 
 ---
 
@@ -46,9 +46,10 @@
 - **Broad Audience Categories:** Oversized visual tiles for **Family Flats**, **Student Dorms / Messes / Seats**, **Bachelor Flats**, **Sublets**, and **Commercial Spaces**.
 - **Built for Non-Tech & Low-Literacy Users:** **"Find Near Me" GPS distance sorting** (using zero-float integer `lat_e6`/`lng_e6` coordinates), **1-tap Dhaka Area & University Corridor chips** *(Bashundhara NSU/IUB, Dhanmondi DIU/UIU, Badda BRAC/EWU, Azimpur DU/BUET, Mirpur, Uttara, Mohammadpur)*, **1-tap Budget Presets** (`<৳5,000` seats to `৳20,000+`), **Bangla Voice Search**, **1-tap Bangla TTS Readout (`শুনুন`)**, **1-tap WhatsApp sharing**, and **Featured Verified** boosted listings pinned first.
 
-### 2. Senior-Friendly Accessibility & Two-Speed UX
-- **Easy Mode (`সহজ মোড`) + Pro Mode:** Designed for elderly/non-tech landlords (aged 45–70) with 4 oversized Bangla action tiles, **1-Tap Quick-Collect**, and **Bangla spoken monthly summary readout** over the exact same ledger.
-- **Full Accessibility Suite:** **Dark Mode & Light Mode**, **Large Text (`A+`)** scaling toggle, **100% Bangla / English UI parity**, WCAG 2.2 AA contrast, bilingual crash-recovery `ErrorBoundary`, and an **Installable Android/iOS PWA** (`manifest.webmanifest`, `192/512` PNG icons, safe static-only `sw.js`).
+### 2. Native Mobile-App UX, Accessibility & Two-Speed Interface
+- **Native-App Mobile Ergonomics (Psychology-Driven Redesign):** Built to feel like a native mobile banking app rather than a shrunk website — featuring a **Heritage Emerald Wallet Hero Card** with an **animated SVG Collection Progress Ring** (Zeigarnik habit loop), a **bKash/TallyKhata-inspired 4-Icon Quick-Action Dock**, a **frosted-glass top bar**, a **floating 5-slot native Bottom Tab Bar** with a raised glowing **Center Bangla Voice Mic FAB**, **spring bottom-sheet modals (`rounded-t-3xl`)**, **tile-grid "More" drawer**, shimmer skeleton loaders, and **`16px` mobile inputs** preventing iOS Safari zoom.
+- **Senior-Friendly Easy Mode (`সহজ মোড`) + Pro Mode:** Designed for elderly/non-tech landlords (aged 45–70) with 4 oversized Bangla action tiles, **1-Tap Quick-Collect**, and **Bangla spoken monthly summary readout** over the exact same ledger.
+- **Color, Typography & Full Accessibility Suite:** Warm Stone-Mint (`#f3f5f2`) Light Mode & Obsidian-Pine (`#09110e`) Dark Mode (WCAG 2.2 AA `>= 4.5:1`), dual-script **`Hind Siliguri`** (Bangla) + **`Plus Jakarta Sans`** (`tabular-nums` Latin/digits), **Large Text (`A+`)** scaling, **44px+ minimum touch targets**, **100% Bangla / English UI parity**, bilingual crash-recovery `ErrorBoundary`, and an **Installable Android/iOS PWA** (`manifest.webmanifest`, `192/512` PNG icons, safe static-only `sw.js`).
 
 ### 3. Safe 9-Step Bangla/Banglish Voice Copilot
 - `Mic Capture (MediaRecorder, 5 MB + magic-byte check)` → `In-Memory Google Gemini Multimodal Bangla ASR (zero audio stored)` → `Editable Bangla Transcript (+ Text Fallback)` → `Pinned Gemini JSON Extraction (4-model failover + safe 5xx fallback)` → `Strict Zod v4 Validation` → `Deterministic DB Entity Resolution (4K→4A close-match & disambiguated pickers — never guesses)` → `Pre-Confirmation Duplicate TrxID & Amount-Mismatch Warnings` → `Explicit Human Confirmation Card` → `Idempotent PostgreSQL RPC / AppLink SMS + Audit Log`.
