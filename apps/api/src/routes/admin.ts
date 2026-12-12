@@ -1,4 +1,5 @@
 import {
+  ModerateListingSchema,
   ReviewBoostRequestSchema,
   ReviewSubscriptionRequestSchema,
   UpdateLandlordPlanSchema,
@@ -243,6 +244,67 @@ export function createAdminRoutes(): Hono<{
     });
 
     return c.json({ ok: true, data });
+  });
+
+  // Marketplace Listing Moderation Queue (Platform Admin)
+  r.get("/listings", async (c) => {
+    const { data, error } = await c.var.supabase.rpc("list_marketplace_listings_admin");
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Platform admin access required" }, 403);
+      }
+      const mapped = mapSafeDbError(error, "admin_list_listings", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: Array.isArray(data) ? data : [] });
+  });
+
+  r.post("/listings/:id/moderate", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid unit ID" }, 400);
+    }
+
+    const bodyParsed = ModerateListingSchema.safeParse(await c.req.json().catch(() => null));
+    if (!bodyParsed.success) {
+      return c.json({ error: "Valid moderation payload is required" }, 400);
+    }
+
+    const { data, error } = await c.var.supabase.rpc("moderate_marketplace_listing_admin", {
+      p_unit_id: idParsed.data,
+      p_is_listed_public: bodyParsed.data.is_listed_public,
+      p_reason: bodyParsed.data.reason ?? null
+    });
+
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Super admin access required" }, 403);
+      }
+      if (error.code === "P0002") {
+        return c.json({ error: "Listing unit not found" }, 404);
+      }
+      const mapped = mapSafeDbError(error, "admin_moderate_listing", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    return c.json({ ok: true, data });
+  });
+
+  // Global Platform Audit Log Stream (Platform Admin)
+  r.get("/audit", async (c) => {
+    const rawLimit = Number(c.req.query("limit") ?? 50);
+    const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.trunc(rawLimit))) : 50;
+    const { data, error } = await c.var.supabase.rpc("list_platform_audit_admin", {
+      p_limit: limit
+    });
+    if (error) {
+      if (error.code === "42501") {
+        return c.json({ error: "Platform admin access required" }, 403);
+      }
+      const mapped = mapSafeDbError(error, "admin_audit", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: Array.isArray(data) ? data : [] });
   });
 
   return r;

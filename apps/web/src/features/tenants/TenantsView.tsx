@@ -2,12 +2,15 @@ import { getDhakaDateString } from "@rentready/shared/date";
 import { bdtToPaisa, formatBdt, paisaToBdtString } from "@rentready/shared/money";
 import {
   CheckCircle2,
+  Copy,
   CreditCard,
   DoorOpen,
   Inbox,
+  KeyRound,
   Pencil,
   Phone,
   Plus,
+  Printer,
   Send,
   ShieldCheck,
   UserCheck,
@@ -33,6 +36,16 @@ import { toFriendlyError } from "../../lib/friendlyError";
 import { type Locale, t } from "../../lib/i18n";
 import type { SmsDraft } from "../notifications/SmsModal";
 import { NidVerifyModal } from "../settings/NidVerifyModal";
+import {
+  BuildingNoticesPanel,
+  openDmpThanaFormPrint
+} from "../../portals/landlord/LandlordEnhancements";
+
+interface PropertyBrief {
+  id: string;
+  name: string;
+  address?: string;
+}
 
 interface TenantRow {
   id: string;
@@ -46,6 +59,8 @@ interface TenantRow {
   nid_status?: "unverified" | "verified_hashed" | "verified_ec";
   nid_last4?: string | null;
   nid_verified_at?: string | null;
+  tenant_user_id?: string | null;
+  portal_invite_code?: string | null;
 }
 
 interface LeaseRequestRow {
@@ -92,11 +107,12 @@ export function TenantsView({
   onOpenSms?: (draft: SmsDraft) => void;
   onToast?: (msg: string) => void;
 }) {
-  const [subTab, setSubTab] = useState<"leases" | "directory" | "requests">("leases");
+  const [subTab, setSubTab] = useState<"leases" | "directory" | "requests" | "notices">("leases");
   const [leaseFilter, setLeaseFilter] = useState<"active" | "ended" | "all">("active");
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [units, setUnits] = useState<UnitRow[]>([]);
   const [tenancies, setTenancies] = useState<TenancyRow[]>([]);
+  const [properties, setProperties] = useState<PropertyBrief[]>([]);
   const [leaseRequests, setLeaseRequests] = useState<LeaseRequestRow[]>([]);
   const [decidingReqId, setDecidingReqId] = useState<string | null>(null);
   const [nidTenant, setNidTenant] = useState<TenantRow | null>(null);
@@ -140,11 +156,14 @@ export function TenantsView({
   const load = useCallback(async () => {
     try {
       setError(null);
-      const [tRes, uRes, tnRes, lrRes] = await Promise.all([
+      const [tRes, uRes, tnRes, lrRes, pRes] = await Promise.all([
         apiFetch<{ data: TenantRow[] }>("/api/tenants", accessToken),
         apiFetch<{ data: UnitRow[] }>("/api/units", accessToken),
         apiFetch<{ data: TenancyRow[] }>("/api/tenancies", accessToken),
         apiFetch<{ data: LeaseRequestRow[] }>("/api/lease-requests", accessToken).catch(() => ({
+          data: []
+        })),
+        apiFetch<{ data: PropertyBrief[] }>("/api/properties", accessToken).catch(() => ({
           data: []
         }))
       ]);
@@ -152,6 +171,7 @@ export function TenantsView({
       setUnits(uRes.data);
       setTenancies(tnRes.data);
       setLeaseRequests(lrRes.data ?? []);
+      setProperties(pRes.data ?? []);
     } catch (err) {
       setError(toFriendlyError(err, locale));
     } finally {
@@ -463,6 +483,10 @@ export function TenantsView({
               id: "requests",
               label: locale === "bn" ? "ভাড়ার আবেদন" : "Lease Requests",
               count: leaseRequests.filter((r) => r.status === "pending").length
+            },
+            {
+              id: "notices",
+              label: locale === "bn" ? "ভবন নোটিশ" : "Notices"
             }
           ]}
         />
@@ -495,6 +519,13 @@ export function TenantsView({
 
       {loading ? (
         <SkeletonRows count={5} />
+      ) : subTab === "notices" ? (
+        <BuildingNoticesPanel
+          accessToken={accessToken}
+          locale={locale}
+          properties={properties}
+          onToast={(msg) => onToast?.(msg)}
+        />
       ) : subTab === "leases" ? (
         filteredTenancies.length === 0 ? (
           <EmptyState
@@ -804,8 +835,41 @@ export function TenantsView({
                         NID ✓{tn.nid_last4 ? ` ···${tn.nid_last4}` : ""}
                       </Badge>
                     )}
+                    {tn.tenant_user_id && (
+                      <Badge tone="emerald">
+                        {locale === "bn" ? "পোর্টাল যুক্ত ✓" : "Portal Linked ✓"}
+                      </Badge>
+                    )}
                   </div>
                 </div>
+
+                {/* 6-Character Tenant Portal Invite Code Strip */}
+                {tn.portal_invite_code && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-3 py-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[var(--ink-secondary)]">
+                      <KeyRound className="h-3.5 w-3.5 text-[#0f766e]" aria-hidden="true" />
+                      {locale === "bn" ? "পোর্টাল কোড:" : "Portal Code:"}
+                      <code className="rounded bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-xs font-extrabold tracking-wider text-[#0f766e]">
+                        {tn.portal_invite_code}
+                      </code>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(tn.portal_invite_code!).catch(() => {});
+                        onToast?.(
+                          locale === "bn"
+                            ? `ইনভাইট কোড ${tn.portal_invite_code} কপি হয়েছে — ভাড়াটিয়াকে পাঠান!`
+                            : `Invite code ${tn.portal_invite_code} copied — share with tenant!`
+                        );
+                      }}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 font-bold text-[#0f766e] hover:bg-teal-50"
+                    >
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      {locale === "bn" ? "কপি" : "Copy"}
+                    </button>
+                  </div>
+                )}
 
                 <div className="flex items-center justify-between border-t border-[var(--border-subtle)] pt-3">
                   {lease ? (
@@ -858,6 +922,30 @@ export function TenantsView({
                         {locale === "bn" ? "OTP যাচাই" : "Verify OTP"}
                       </Button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const matchedProp = properties.find(
+                          (p) => p.name === lease?.units?.properties?.name
+                        );
+                        openDmpThanaFormPrint({
+                          tenantName: tn.full_name,
+                          tenantPhone: tn.phone_e164,
+                          tenantEmail: tn.email,
+                          nidLast4: tn.nid_last4,
+                          propertyName: lease?.units?.properties?.name,
+                          propertyAddress: matchedProp?.address,
+                          unitCode: lease?.units?.unit_code,
+                          monthlyRentPaisa: lease?.monthly_rent_paisa,
+                          startDate: lease?.start_date
+                        });
+                      }}
+                      aria-label={locale === "bn" ? "DMP থানা ফরম প্রিন্ট করুন" : "Print DMP Thana Form"}
+                      title={locale === "bn" ? "DMP থানা ফরম (PDF)" : "Print DMP Police Verification Form"}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg border border-[var(--border-default)] bg-white text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[#0f766e]"
+                    >
+                      <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => {

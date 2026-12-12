@@ -150,18 +150,24 @@ export function ExploreFlatsView({
   locale,
   theme,
   largeText,
+  accessToken,
+  embedded = false,
   onToggleLocale,
   onToggleTheme,
   onToggleLargeText,
-  onBackHome
+  onBackHome,
+  onRequestSubmitted
 }: {
   locale: Locale;
   theme: "light" | "dark";
   largeText: boolean;
+  accessToken?: string;
+  embedded?: boolean;
   onToggleLocale: () => void;
   onToggleTheme: () => void;
   onToggleLargeText: () => void;
   onBackHome: () => void;
+  onRequestSubmitted?: () => void;
 }) {
   const [flats, setFlats] = useState<PublicFlatListing[]>([]);
   const [loading, setLoading] = useState(true);
@@ -438,9 +444,13 @@ export function ExploreFlatsView({
 
     setSubmitting(true);
     try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (accessToken) {
+        headers.Authorization = `Bearer ${accessToken}`;
+      }
       const res = await fetch("/api/public/lease-requests", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           unit_id: selectedFlat.unit_id,
           applicant_name: applicantName.trim(),
@@ -458,6 +468,7 @@ export function ExploreFlatsView({
       setApplicantName("");
       setApplicantPhone("");
       setMessage("");
+      onRequestSubmitted?.();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Failed to submit lease request.");
     } finally {
@@ -466,8 +477,9 @@ export function ExploreFlatsView({
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      {/* Sticky Frosted Native App Bar */}
+    <div className={embedded ? "text-[var(--ink-primary)]" : "min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]"}>
+      {/* Sticky Frosted Native App Bar (hidden when embedded inside Tenant Portal) */}
+      {!embedded && (
       <header className="glass-bar sticky top-0 z-30 border-b border-[var(--border-subtle)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -534,8 +546,9 @@ export function ExploreFlatsView({
           </div>
         </div>
       </header>
+      )}
 
-      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6">
+      <main className={embedded ? "space-y-5" : "mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6"}>
         {/* Non-Tech Friendly Native Wallet-Style Marketplace Hero */}
         <section className="wallet-hero rounded-3xl p-5 text-white sm:p-6">
           <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-emerald-100">

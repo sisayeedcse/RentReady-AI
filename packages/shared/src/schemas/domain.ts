@@ -57,6 +57,8 @@ export const CreatePropertySchema = z.object({
   area_name: z.string().trim().max(80).nullable().optional(),
   lat_e6: z.number().int().min(-90_000_000).max(90_000_000).nullable().optional(),
   lng_e6: z.number().int().min(-180_000_000).max(180_000_000).nullable().optional(),
+  caretaker_name: z.string().trim().max(120).nullable().optional(),
+  caretaker_phone: z.string().trim().max(20).nullable().optional(),
   notes: z.string().trim().max(500).optional()
 });
 
@@ -68,6 +70,8 @@ export const UpdatePropertySchema = z
     area_name: z.string().trim().max(80).nullable().optional(),
     lat_e6: z.number().int().min(-90_000_000).max(90_000_000).nullable().optional(),
     lng_e6: z.number().int().min(-180_000_000).max(180_000_000).nullable().optional(),
+    caretaker_name: z.string().trim().max(120).nullable().optional(),
+    caretaker_phone: z.string().trim().max(20).nullable().optional(),
     notes: z.string().trim().max(500).nullable().optional(),
     is_archived: z.boolean().optional()
   })
@@ -215,10 +219,16 @@ export const AddMaintenanceNoteSchema = z.object({
   note: z.string().trim().min(2).max(1000)
 });
 
+export const AccountRoleSchema = z.enum(["landlord", "tenant"]);
+
 export const UpdateProfileSchema = z.object({
   full_name: z.string().trim().min(2, "Full name must be at least 2 characters").max(120),
   phone: z.string().trim().max(20).optional().or(z.literal("")),
-  preferred_lang: z.enum(["bn", "en"]).optional()
+  preferred_lang: z.enum(["bn", "en"]).optional(),
+  account_role: AccountRoleSchema.optional(),
+  payout_bkash: z.string().trim().max(30).nullable().optional().or(z.literal("")),
+  payout_nagad: z.string().trim().max(30).nullable().optional().or(z.literal("")),
+  payout_bank_details: z.string().trim().max(300).nullable().optional().or(z.literal(""))
 });
 
 export const SendSmsRequestSchema = z.object({
@@ -311,4 +321,53 @@ export const SubmitBoostRequestSchema = z.object({
 export const ReviewBoostRequestSchema = z.object({
   decision: z.enum(["approve", "reject"]),
   admin_note: z.string().trim().max(300).optional()
+});
+
+// 3-Portal Schemas (Tenant Portal, Payment Claims, Building Notices, Admin Moderation)
+export const ClaimTenantLinkSchema = z.object({
+  invite_code: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{5,16}$/, "Invite code must be 5 to 16 letters or numbers")
+});
+
+export const SubmitTenantPaymentClaimSchema = z.object({
+  tenancy_id: UuidSchema,
+  obligation_id: UuidSchema.optional(),
+  amount_paisa: PositivePaisaSchema,
+  payment_method: PaymentMethodSchema.default("bkash"),
+  reference_no: z.string().trim().min(3, "TrxID or reference is required").max(80),
+  note: z.string().trim().max(500).optional(),
+  idempotency_key: IdempotencyKeySchema
+});
+
+export const ReviewTenantPaymentClaimSchema = z.object({
+  decision: z.enum(["approve", "reject"]),
+  landlord_note: z.string().trim().max(300).optional(),
+  send_receipt_sms: z.boolean().optional(),
+  receipt_sms_language: z.enum(["bn", "en"]).optional()
+});
+
+export const SubmitTenantMaintenanceSchema = z.object({
+  tenancy_id: UuidSchema,
+  title: z.string().trim().min(2).max(160),
+  description: z.string().trim().min(2).max(1000),
+  priority: MaintenancePrioritySchema.default("medium")
+});
+
+export const CreateBuildingNoticeSchema = z.object({
+  property_id: UuidSchema,
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().min(2).max(1500),
+  is_pinned: z.boolean().optional()
+});
+
+export const ModerateListingSchema = z.object({
+  is_listed_public: z.boolean(),
+  reason: z.string().trim().max(240).optional()
+});
+
+export const MarkNotificationReadSchema = z.object({
+  notification_id: UuidSchema.optional()
 });

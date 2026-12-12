@@ -3,6 +3,7 @@ import {
   AddMaintenanceNoteSchema,
   BOOST_CATALOG,
   CheckPaymentWarningsSchema,
+  CreateBuildingNoticeSchema,
   CreateDepositSchema,
   CreateExpenseRequestSchema,
   CreateMaintenanceSchema,
@@ -22,6 +23,7 @@ import {
   RequestAccountClosureSchema,
   RequestOtpSchema,
   ReversePaymentRequestSchema,
+  ReviewTenantPaymentClaimSchema,
   SendSmsRequestSchema,
   SubmitBoostRequestSchema,
   SubmitSubscriptionRenewalSchema,
@@ -102,13 +104,13 @@ export function createDomainRoutes(
     keyBy: "user_or_ip"
   });
 
-  // 0. Landlord Profile + Computed Subscription Lifecycle (RLS: id = auth.uid())
+  // 0. User Profile + Role + Payout Details + Computed Subscription Lifecycle (RLS: id = auth.uid())
   r.get("/profile", async (c) => {
     const [profileRes, unitCountRes] = await Promise.all([
       c.var.supabase
         .from("profiles")
         .select(
-          "id, full_name, phone_e164, preferred_lang, phone_verified_at, plan_tier, trial_used_at, subscription_started_at, subscription_expires_at, nid_status, nid_last4, nid_verified_at, account_status, closure_requested_at, created_at, updated_at"
+          "id, full_name, phone_e164, preferred_lang, account_role, payout_bkash, payout_nagad, payout_bank_details, phone_verified_at, plan_tier, trial_used_at, subscription_started_at, subscription_expires_at, nid_status, nid_last4, nid_verified_at, account_status, closure_requested_at, created_at, updated_at"
         )
         .eq("id", c.var.userId)
         .maybeSingle(),
@@ -125,6 +127,10 @@ export function createDomainRoutes(
       full_name: "",
       phone_e164: null,
       preferred_lang: "bn",
+      account_role: "landlord",
+      payout_bkash: null,
+      payout_nagad: null,
+      payout_bank_details: null,
       phone_verified_at: null,
       plan_tier: "free",
       trial_used_at: null,
@@ -310,12 +316,29 @@ export function createDomainRoutes(
     if (parsed.data.preferred_lang !== undefined) {
       updatePayload.preferred_lang = parsed.data.preferred_lang;
     }
+    if (parsed.data.account_role !== undefined) {
+      updatePayload.account_role = parsed.data.account_role;
+    }
+    if (parsed.data.payout_bkash !== undefined) {
+      const cleanBkash = (parsed.data.payout_bkash ?? "").trim();
+      updatePayload.payout_bkash = cleanBkash ? cleanBkash : null;
+    }
+    if (parsed.data.payout_nagad !== undefined) {
+      const cleanNagad = (parsed.data.payout_nagad ?? "").trim();
+      updatePayload.payout_nagad = cleanNagad ? cleanNagad : null;
+    }
+    if (parsed.data.payout_bank_details !== undefined) {
+      const cleanBank = (parsed.data.payout_bank_details ?? "").trim();
+      updatePayload.payout_bank_details = cleanBank ? cleanBank : null;
+    }
 
     const { data, error } = await c.var.supabase
       .from("profiles")
       .update(updatePayload)
       .eq("id", c.var.userId)
-      .select("id, full_name, phone_e164, preferred_lang, phone_verified_at, updated_at")
+      .select(
+        "id, full_name, phone_e164, preferred_lang, account_role, payout_bkash, payout_nagad, payout_bank_details, phone_verified_at, updated_at"
+      )
       .single();
 
     if (error) {
@@ -340,41 +363,50 @@ export function createDomainRoutes(
     return c.json({ data });
   });
 
-  // 1. Dashboard Summary (100% DB-computed)
+  // 1. Dashboard Summary (100% DB-computed + pending action counters)
   r.get("/dashboard", async (c) => {
     const supabase = c.var.supabase;
-    const [summaryRes, overdueRes, paymentsRes, maintRes] = await Promise.all([
-      supabase.from("v_dashboard_summary").select("*").maybeSingle(),
-      supabase
-        .from("v_obligation_balances")
-        .select("*")
-        .eq("obligation_status", "open")
-        .gt("outstanding_paisa", 0)
-        .order("due_date", { ascending: true })
-        .limit(10),
-      runWithPgrst201Fallback(
-        () =>
-          supabase
-            .from("payments")
-            .select("id, amount_paisa, payment_method, paid_at, is_reversal, notes, tenant_id, tenants(full_name)")
-            .order("paid_at", { ascending: false })
-            .limit(10),
-        () =>
-          supabase
-            .from("payments")
-            .select(
-              "id, amount_paisa, payment_method, paid_at, is_reversal, notes, tenant_id, tenants!fk_payments_tenant_landlord(full_name)"
-            )
-            .order("paid_at", { ascending: false })
-            .limit(10)
-      ),
-      supabase
-        .from("maintenance_requests")
-        .select("id, title, priority, status, created_at, units(unit_code)")
-        .in("status", ["open", "in_progress"])
-        .order("created_at", { ascending: false })
-        .limit(10)
-    ]);
+    const [summaryRes, overdueRes, paymentsRes, maintRes, claimsCountRes, leaseReqCountRes] =
+      await Promise.all([
+        supabase.from("v_dashboard_summary").select("*").maybeSingle(),
+        supabase
+          .from("v_obligation_balances")
+          .select("*")
+          .eq("obligation_status", "open")
+          .gt("outstanding_paisa", 0)
+          .order("due_date", { ascending: true })
+          .limit(10),
+        runWithPgrst201Fallback(
+          () =>
+            supabase
+              .from("payments")
+              .select("id, amount_paisa, payment_method, paid_at, is_reversal, notes, tenant_id, tenants(full_name)")
+              .order("paid_at", { ascending: false })
+              .limit(10),
+          () =>
+            supabase
+              .from("payments")
+              .select(
+                "id, amount_paisa, payment_method, paid_at, is_reversal, notes, tenant_id, tenants!fk_payments_tenant_landlord(full_name)"
+              )
+              .order("paid_at", { ascending: false })
+              .limit(10)
+        ),
+        supabase
+          .from("maintenance_requests")
+          .select("id, title, priority, status, created_at, units(unit_code)")
+          .in("status", ["open", "in_progress"])
+          .order("created_at", { ascending: false })
+          .limit(10),
+        supabase
+          .from("tenant_payment_claims")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending"),
+        supabase
+          .from("lease_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending")
+      ]);
 
     if (summaryRes.error) {
       const mapped = mapSafeDbError(summaryRes.error, "dashboard_summary", c.var.requestId);
@@ -385,7 +417,9 @@ export function createDomainRoutes(
       summary: summaryRes.data,
       overdue_obligations: overdueRes.data ?? [],
       recent_payments: paymentsRes.data ?? [],
-      open_maintenance: maintRes.data ?? []
+      open_maintenance: maintRes.data ?? [],
+      pending_claims_count: claimsCountRes.error ? 0 : (claimsCountRes.count ?? 0),
+      pending_lease_requests_count: leaseReqCountRes.error ? 0 : (leaseReqCountRes.count ?? 0)
     });
   });
 
@@ -2847,6 +2881,198 @@ export function createDomainRoutes(
     });
 
     return c.json({ ok: true, data: created }, 201);
+  });
+
+  // 12b. Tenant-Submitted Payment Claims Verification Queue (Landlord reviews TrxID -> Atomic RPC + Optional AppLink S1000 SMS)
+  r.get("/payment-claims", async (c) => {
+    const supabase = c.var.supabase;
+    const [claimsRes, existingPaymentsRes] = await Promise.all([
+      runWithPgrst201Fallback(
+        () =>
+          supabase
+            .from("tenant_payment_claims")
+            .select(
+              "id, tenancy_id, tenant_id, obligation_id, amount_paisa, payment_method, reference_no, note, status, landlord_note, payment_id, created_at, reviewed_at, tenants(full_name, phone_e164), tenancies(unit_id, units(unit_code, properties(name)))"
+            )
+            .order("created_at", { ascending: false })
+            .limit(50),
+        () =>
+          supabase
+            .from("tenant_payment_claims")
+            .select(
+              "id, tenancy_id, tenant_id, obligation_id, amount_paisa, payment_method, reference_no, note, status, landlord_note, payment_id, created_at, reviewed_at, tenants!fk_claims_tenant_landlord(full_name, phone_e164), tenancies!fk_claims_tenancy_landlord(unit_id, units!fk_tenancies_unit_landlord(unit_code, properties!fk_units_property_landlord(name)))"
+            )
+            .order("created_at", { ascending: false })
+            .limit(50)
+      ),
+      supabase
+        .from("payments")
+        .select("id, reference_no, amount_paisa, paid_at, is_reversal")
+        .eq("is_reversal", false)
+        .not("reference_no", "is", null)
+        .order("paid_at", { ascending: false })
+        .limit(200)
+    ]);
+
+    if (claimsRes.error) {
+      const mapped = mapSafeDbError(claimsRes.error, "list_payment_claims", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    const confirmedRefs = new Set(
+      (existingPaymentsRes.data ?? [])
+        .map((p) => (p.reference_no ?? "").trim().toUpperCase())
+        .filter(Boolean)
+    );
+
+    const enriched = (claimsRes.data ?? []).map((claim) => {
+      const refUpper = (claim.reference_no ?? "").trim().toUpperCase();
+      return {
+        ...claim,
+        duplicate_trx_warning: claim.status === "pending" && Boolean(refUpper) && confirmedRefs.has(refUpper)
+      };
+    });
+
+    return c.json({ data: enriched });
+  });
+
+  r.post("/payment-claims/:id/review", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid payment claim ID" }, 400);
+    }
+
+    const parsed = ReviewTenantPaymentClaimSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Decision must be approve or reject", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    const { data, error } = await c.var.supabase.rpc("review_tenant_payment_claim", {
+      p_claim_id: idParsed.data,
+      p_decision: parsed.data.decision,
+      p_landlord_note: parsed.data.landlord_note ?? null
+    });
+
+    if (error) {
+      if (error.code === "P0002") {
+        return c.json({ error: "Payment claim not found" }, 404);
+      }
+      if (error.code === "P0001") {
+        return c.json({ error: "Payment claim has already been reviewed" }, 409);
+      }
+      const mapped = mapSafeDbError(error, "review_payment_claim", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    let receiptSms: PaymentReceiptSmsOutcome | null = null;
+    const rpcResult = (data ?? {}) as {
+      decision?: string;
+      payment_id?: string | null;
+      tenancy_id?: string | null;
+      obligation_id?: string | null;
+      amount_paisa?: number;
+      reference_no?: string | null;
+    };
+
+    if (
+      parsed.data.decision === "approve" &&
+      parsed.data.send_receipt_sms === true &&
+      rpcResult.payment_id &&
+      rpcResult.tenancy_id &&
+      typeof rpcResult.amount_paisa === "number"
+    ) {
+      receiptSms = await dispatchConfirmedPaymentReceiptSms({
+        supabase: c.var.supabase,
+        landlordId: c.var.userId,
+        paymentId: rpcResult.payment_id,
+        tenancyId: rpcResult.tenancy_id,
+        obligationId: rpcResult.obligation_id ?? null,
+        amountPaisa: rpcResult.amount_paisa,
+        referenceNo: rpcResult.reference_no ?? null,
+        language: parsed.data.receipt_sms_language ?? "bn",
+        source: "ui",
+        env: c.env
+      });
+    }
+
+    return c.json({ ok: true, data: rpcResult, receipt_sms: receiptSms });
+  });
+
+  // 12c. Building Notice Board (Landlord CRUD -> visible in linked Tenant Portals)
+  r.get("/notices", async (c) => {
+    const { data, error } = await runWithPgrst201Fallback(
+      () =>
+        c.var.supabase
+          .from("building_notices")
+          .select("id, property_id, title, body, is_pinned, created_at, updated_at, properties(name)")
+          .order("is_pinned", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(50),
+      () =>
+        c.var.supabase
+          .from("building_notices")
+          .select(
+            "id, property_id, title, body, is_pinned, created_at, updated_at, properties!fk_building_notices_property_landlord(name)"
+          )
+          .order("is_pinned", { ascending: false })
+          .order("created_at", { ascending: false })
+          .limit(50)
+    );
+    if (error) {
+      const mapped = mapSafeDbError(error, "list_notices", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ data: data ?? [] });
+  });
+
+  r.post("/notices", async (c) => {
+    const parsed = CreateBuildingNoticeSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json(
+        { error: "Valid property, title, and message are required", details: z.flattenError(parsed.error) },
+        400
+      );
+    }
+
+    const { data, error } = await c.var.supabase
+      .from("building_notices")
+      .insert({
+        landlord_id: c.var.userId,
+        property_id: parsed.data.property_id,
+        title: parsed.data.title,
+        body: parsed.data.body,
+        is_pinned: parsed.data.is_pinned ?? false
+      })
+      .select("id, property_id, title, body, is_pinned, created_at")
+      .single();
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "create_notice", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+
+    return c.json({ ok: true, data }, 201);
+  });
+
+  r.delete("/notices/:id", async (c) => {
+    const idParsed = UuidSchema.safeParse(c.req.param("id"));
+    if (!idParsed.success) {
+      return c.json({ error: "Invalid notice ID" }, 400);
+    }
+
+    const { error } = await c.var.supabase
+      .from("building_notices")
+      .delete()
+      .eq("id", idParsed.data);
+
+    if (error) {
+      const mapped = mapSafeDbError(error, "delete_notice", c.var.requestId);
+      return c.json({ error: mapped.message }, mapped.status);
+    }
+    return c.json({ ok: true });
   });
 
   // 13. Audit Logs (append-only)

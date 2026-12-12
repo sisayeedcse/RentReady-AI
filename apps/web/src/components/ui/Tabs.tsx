@@ -49,7 +49,7 @@ export function SegmentedTabs<T extends string>({
               <span
                 className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
                   active
-                    ? "bg-[#ecfdf5] text-[#046c4e]"
+                    ? "bg-[var(--brand-soft)] text-[var(--brand-primary)]"
                     : "bg-black/6 text-[var(--ink-muted)]"
                 }`}
               >
@@ -90,8 +90,8 @@ export function FilterPills<T extends string>({
             onClick={() => onChange(opt.id)}
             className={`inline-flex min-h-9 shrink-0 snap-start cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all duration-150 active:scale-[0.97] ${
               active
-                ? "bg-[#046c4e] text-white shadow-[0_2px_8px_rgba(4,108,78,0.28)]"
-                : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[#046c4e]/60 hover:text-[var(--ink-primary)]"
+                ? "bg-[var(--brand-primary)] text-white shadow-[0_3px_10px_rgba(15,118,110,0.28)]"
+                : "border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:border-[var(--brand-primary)]/60 hover:text-[var(--ink-primary)]"
             }`}
           >
             <span>{opt.label}</span>

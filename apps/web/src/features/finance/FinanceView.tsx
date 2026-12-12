@@ -53,6 +53,7 @@ import { type Locale, t } from "../../lib/i18n";
 import type { SmsDraft } from "../notifications/SmsModal";
 import { OwnerReportView } from "./OwnerReportView";
 import { ReceiptModal } from "./ReceiptModal";
+import { TenantClaimsQueueCard } from "../../portals/landlord/LandlordEnhancements";
 import {
   buildWhatsAppShareUrl,
   type PaymentWarningItem,
@@ -71,6 +72,7 @@ interface ObligationRow {
   tenant_phone: string;
   unit_code: string;
   billing_month: string;
+  due_date?: string;
   base_rent_paisa?: number;
   utility_charges_paisa?: number;
   amount_due_paisa: number;
@@ -905,6 +907,14 @@ export function FinanceView({
           {/* SUB-TAB 1: MONTHLY RENT BILLS */}
           {subTab === "bills" && (
             <div className="space-y-4">
+              {/* Tenant-Submitted bKash/Nagad Payment Claims Queue */}
+              <TenantClaimsQueueCard
+                accessToken={accessToken}
+                locale={locale}
+                onToast={(msg) => onToast?.(msg)}
+                onApproved={() => void load()}
+              />
+
               {/* Filtered Ledger Totals Strip */}
               <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
                 <div className="surface-card rounded-xl px-3.5 py-3">
@@ -2081,15 +2091,86 @@ export function FinanceView({
               </div>
             </div>
           )}
-          {/* SUB-TAB 4: MONTHLY OWNER REPORT (PER BUILDING) */}
+          {/* SUB-TAB 4: MONTHLY OWNER REPORT & ARREARS AGING */}
           {subTab === "reports" && (
-            <OwnerReportView
-              accessToken={accessToken}
-              locale={locale}
-              properties={properties}
-              ownerName={ownerName}
-              onToast={onToast}
-            />
+            <div className="space-y-5">
+              {(() => {
+                const todayMs = Date.now();
+                let currentPaisa = 0;
+                let days1To30Paisa = 0;
+                let days31To60Paisa = 0;
+                let days60PlusPaisa = 0;
+                for (const ob of obligations) {
+                  if (ob.outstanding_paisa <= 0) continue;
+                  const refDate = ob.due_date || ob.billing_month;
+                  const dueMs = Date.parse(`${refDate}T00:00:00Z`);
+                  const daysLate = Number.isNaN(dueMs)
+                    ? 0
+                    : Math.floor((todayMs - dueMs) / (1000 * 60 * 60 * 24));
+                  if (daysLate <= 0) currentPaisa += ob.outstanding_paisa;
+                  else if (daysLate <= 30) days1To30Paisa += ob.outstanding_paisa;
+                  else if (daysLate <= 60) days31To60Paisa += ob.outstanding_paisa;
+                  else days60PlusPaisa += ob.outstanding_paisa;
+                }
+                return (
+                  <Card>
+                    <CardHeader
+                      title={
+                        locale === "bn"
+                          ? "বকেয়া ভাড়ার মেয়াদ বিশ্লেষণ (Arrears Aging)"
+                          : "Rent Arrears Aging Breakdown"
+                      }
+                      subtitle={
+                        locale === "bn"
+                          ? "কোন ভাড়া কতদিন ধরে বকেয়া আছে তার তাৎক্ষণিক চিত্র"
+                          : "Instant aging visibility of unpaid balances across all units"
+                      }
+                    />
+                    <CardBody className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div className="rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)]/50 p-3.5">
+                        <p className="text-[11px] font-bold text-[var(--ink-muted)]">
+                          {locale === "bn" ? "চলতি মেয়াদ" : "Current"}
+                        </p>
+                        <p className="tabular-nums mt-1 text-base font-extrabold text-[#0f766e]">
+                          {formatBdt(currentPaisa, locale)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-amber-200/80 bg-amber-50/50 p-3.5">
+                        <p className="text-[11px] font-bold text-amber-900">
+                          {locale === "bn" ? "১–৩০ দিন বকেয়া" : "1–30 Days Late"}
+                        </p>
+                        <p className="tabular-nums mt-1 text-base font-extrabold text-amber-800">
+                          {formatBdt(days1To30Paisa, locale)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-orange-200/80 bg-orange-50/50 p-3.5">
+                        <p className="text-[11px] font-bold text-orange-900">
+                          {locale === "bn" ? "৩১–৬০ দিন বকেয়া" : "31–60 Days Late"}
+                        </p>
+                        <p className="tabular-nums mt-1 text-base font-extrabold text-orange-800">
+                          {formatBdt(days31To60Paisa, locale)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl border border-rose-200/80 bg-rose-50/50 p-3.5">
+                        <p className="text-[11px] font-bold text-rose-900">
+                          {locale === "bn" ? "৬০+ দিন ঝুঁকিপূর্ণ" : "60+ Days Critical"}
+                        </p>
+                        <p className="tabular-nums mt-1 text-base font-extrabold text-rose-700">
+                          {formatBdt(days60PlusPaisa, locale)}
+                        </p>
+                      </div>
+                    </CardBody>
+                  </Card>
+                );
+              })()}
+              <OwnerReportView
+                accessToken={accessToken}
+                locale={locale}
+                properties={properties}
+                ownerName={ownerName}
+                onToast={onToast}
+              />
+            </div>
           )}
         </>
       )}

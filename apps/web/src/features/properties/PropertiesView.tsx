@@ -35,6 +35,8 @@ interface PropertyRow {
   area_name?: string | null;
   lat_e6?: number | null;
   lng_e6?: number | null;
+  caretaker_name?: string | null;
+  caretaker_phone?: string | null;
 }
 
 interface UnitRow {
@@ -112,6 +114,8 @@ export function PropertiesView({
   const [propArea, setPropArea] = useState("");
   const [propLatE6, setPropLatE6] = useState<number | null>(null);
   const [propLngE6, setPropLngE6] = useState<number | null>(null);
+  const [propCaretakerName, setPropCaretakerName] = useState("");
+  const [propCaretakerPhone, setPropCaretakerPhone] = useState("");
   const [selectedPropId, setSelectedPropId] = useState("");
   const [unitCode, setUnitCode] = useState("");
   const [floorLabel, setFloorLabel] = useState("");
@@ -126,6 +130,8 @@ export function PropertiesView({
   const [editPropArea, setEditPropArea] = useState("");
   const [editPropLatE6, setEditPropLatE6] = useState<number | null>(null);
   const [editPropLngE6, setEditPropLngE6] = useState<number | null>(null);
+  const [editPropCaretakerName, setEditPropCaretakerName] = useState("");
+  const [editPropCaretakerPhone, setEditPropCaretakerPhone] = useState("");
   const [confirmArchiveProp, setConfirmArchiveProp] = useState(false);
 
   // Edit Unit modal state
@@ -236,7 +242,9 @@ export function PropertiesView({
           city: propCity.trim() || "Dhaka",
           area_name: propArea.trim() || null,
           lat_e6: propLatE6,
-          lng_e6: propLngE6
+          lng_e6: propLngE6,
+          caretaker_name: propCaretakerName.trim() || null,
+          caretaker_phone: propCaretakerPhone.trim() || null
         })
       });
       setPropName("");
@@ -245,6 +253,8 @@ export function PropertiesView({
       setPropArea("");
       setPropLatE6(null);
       setPropLngE6(null);
+      setPropCaretakerName("");
+      setPropCaretakerPhone("");
       setOpenModal("none");
       onToast?.(locale === "bn" ? "নতুন বাড়ি যুক্ত হয়েছে!" : "Property added!");
       await load();
@@ -269,7 +279,9 @@ export function PropertiesView({
           city: editPropCity.trim() || "Dhaka",
           area_name: editPropArea.trim() || null,
           lat_e6: editPropLatE6,
-          lng_e6: editPropLngE6
+          lng_e6: editPropLngE6,
+          caretaker_name: editPropCaretakerName.trim() || null,
+          caretaker_phone: editPropCaretakerPhone.trim() || null
         })
       });
       setEditingProperty(null);
@@ -635,6 +647,8 @@ export function PropertiesView({
                           setEditPropArea(p.area_name ?? "");
                           setEditPropLatE6(p.lat_e6 ?? null);
                           setEditPropLngE6(p.lng_e6 ?? null);
+                          setEditPropCaretakerName(p.caretaker_name ?? "");
+                          setEditPropCaretakerPhone(p.caretaker_phone ?? "");
                           setConfirmArchiveProp(false);
                         }}
                         aria-label={
@@ -879,6 +893,26 @@ export function PropertiesView({
             </Field>
           </div>
 
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field id="prop-caretaker-name" label={locale === "bn" ? "কেয়ারটেকারের নাম (ঐচ্ছিক)" : "Caretaker Name (Optional)"}>
+              <Input
+                id="prop-caretaker-name"
+                value={propCaretakerName}
+                onChange={(e) => setPropCaretakerName(e.target.value)}
+                placeholder={locale === "bn" ? "যেমন: মোঃ রফিক" : "e.g. Md. Rafiq"}
+              />
+            </Field>
+            <Field id="prop-caretaker-phone" label={locale === "bn" ? "কেয়ারটেকারের ফোন" : "Caretaker Phone"}>
+              <Input
+                id="prop-caretaker-phone"
+                type="tel"
+                value={propCaretakerPhone}
+                onChange={(e) => setPropCaretakerPhone(e.target.value)}
+                placeholder="01XXXXXXXXX"
+              />
+            </Field>
+          </div>
+
           <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-2 text-xs">
             <span className="text-[var(--ink-secondary)]">
               {propLatE6 != null && propLngE6 != null
@@ -1078,6 +1112,25 @@ export function PropertiesView({
                   id="edit-prop-city"
                   value={editPropCity}
                   onChange={(e) => setEditPropCity(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field id="edit-prop-caretaker-name" label={locale === "bn" ? "কেয়ারটেকারের নাম (ঐচ্ছিক)" : "Caretaker Name (Optional)"}>
+                <Input
+                  id="edit-prop-caretaker-name"
+                  value={editPropCaretakerName}
+                  onChange={(e) => setEditPropCaretakerName(e.target.value)}
+                  placeholder={locale === "bn" ? "যেমন: মোঃ রফিক" : "e.g. Md. Rafiq"}
+                />
+              </Field>
+              <Field id="edit-prop-caretaker-phone" label={locale === "bn" ? "কেয়ারটেকারের ফোন" : "Caretaker Phone"}>
+                <Input
+                  id="edit-prop-caretaker-phone"
+                  type="tel"
+                  value={editPropCaretakerPhone}
+                  onChange={(e) => setEditPropCaretakerPhone(e.target.value)}
+                  placeholder="01XXXXXXXXX"
                 />
               </Field>
             </div>

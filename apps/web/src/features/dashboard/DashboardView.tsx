@@ -27,6 +27,10 @@ import { toFriendlyError } from "../../lib/friendlyError";
 import { getCurrentDhakaMonthLabel, type Locale, t } from "../../lib/i18n";
 import type { SmsDraft } from "../notifications/SmsModal";
 import { HeroVoiceLauncher } from "../voice/HeroVoiceLauncher";
+import {
+  OnboardingChecklistCard,
+  TenantClaimsQueueCard
+} from "../../portals/landlord/LandlordEnhancements";
 
 interface DashboardResponse {
   summary: {
@@ -65,6 +69,8 @@ interface DashboardResponse {
     status: string;
     units: { unit_code: string } | null;
   }>;
+  pending_claims_count?: number;
+  pending_lease_requests_count?: number;
 }
 
 export function DashboardView({
@@ -356,6 +362,56 @@ export function DashboardView({
         onActionExecuted={() => void load(true)}
         onToast={onToast}
       />
+
+      {/* Interactive 4-Step Guided Onboarding Checklist for New Landlords */}
+      {!loading && s && (
+        <OnboardingChecklistCard
+          locale={locale}
+          hasProperties={s.total_properties > 0}
+          hasUnits={s.total_units > 0}
+          hasTenants={s.occupied_units > 0}
+          hasPayments={(data?.recent_payments.length ?? 0) > 0}
+          onGoProperties={() => onNavigate("properties")}
+          onGoTenants={() => onNavigate("tenants")}
+          onGoVoice={() => onNavigate("voice")}
+        />
+      )}
+
+      {/* Pending Tenant bKash/Nagad Payment Claims Verification Queue */}
+      <TenantClaimsQueueCard
+        accessToken={accessToken}
+        locale={locale}
+        onToast={(msg) => onToast?.(msg)}
+        onApproved={() => void load(true)}
+      />
+
+      {/* Action Alert Strip for Incoming Marketplace Lease Requests */}
+      {(data?.pending_lease_requests_count ?? 0) > 0 && (
+        <button
+          type="button"
+          onClick={() => onNavigate("tenants")}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-left transition-all hover:border-[#0f766e]"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#0f766e] text-white">
+              <Users className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold text-teal-950">
+                {locale === "bn"
+                  ? `${data?.pending_lease_requests_count}টি নতুন ফ্ল্যাট ভাড়ার আবেদন অপেক্ষমাণ`
+                  : `${data?.pending_lease_requests_count} new marketplace lease request(s) pending`}
+              </p>
+              <p className="text-[11px] text-teal-800">
+                {locale === "bn"
+                  ? "ভাড়াটিয়া প্যানেল থেকে ১ ক্লিকে অনুমোদন বা বাতিল করুন"
+                  : "Review and approve in 1 tap inside Tenants"}
+              </p>
+            </div>
+          </div>
+          <ArrowRight className="h-4 w-4 shrink-0 text-[#0f766e]" aria-hidden="true" />
+        </button>
+      )}
 
       {error && (
         <AlertBanner

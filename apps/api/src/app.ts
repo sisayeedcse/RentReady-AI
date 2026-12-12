@@ -11,6 +11,7 @@ import {
 import { createAdminRoutes } from "./routes/admin.js";
 import { createPublicAndCallbackRoutes } from "./routes/applinkCallbacks.js";
 import { createDomainRoutes } from "./routes/domain.js";
+import { createTenantRoutes } from "./routes/tenant.js";
 import { createVoiceRoutes } from "./routes/voice.js";
 
 export interface EnvBindings {
@@ -89,6 +90,7 @@ export function createApiApp(
 
   app.route("/api", createPublicAndCallbackRoutes());
   app.route("/api/admin", createAdminRoutes());
+  app.route("/api/tenant", createTenantRoutes());
   app.route("/api", createDomainRoutes({ smsRateLimitMax: options.smsRateLimitMax }));
   app.route("/api/voice", createVoiceRoutes({ voiceRateLimitMax: options.voiceRateLimitMax }));
 

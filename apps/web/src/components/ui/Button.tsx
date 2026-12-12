@@ -6,11 +6,11 @@ export type ButtonSize = "sm" | "md" | "lg" | "icon";
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-gradient-to-b from-[#057a58] to-[#046c4e] text-white border border-[#046c4e] hover:from-[#046c4e] hover:to-[#03543f] shadow-[0_2px_8px_rgba(4,108,78,0.28)]",
+    "bg-[var(--brand-primary)] text-white border border-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] shadow-[0_3px_10px_rgba(15,118,110,0.26)]",
   secondary:
-    "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] shadow-[0_1px_2px_rgba(15,26,23,0.04)]",
+    "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-default)] hover:bg-[var(--bg-hover)] hover:border-[var(--border-strong)] shadow-[0_1px_2px_rgba(12,27,30,0.04)]",
   subtle:
-    "bg-[#ecfdf5] text-[#046c4e] border border-[#a7f3d0] hover:bg-[#d1fae5]",
+    "bg-[var(--brand-soft)] text-[var(--brand-primary)] border border-[var(--brand-border)] hover:opacity-90",
   ghost:
     "bg-transparent text-[var(--ink-secondary)] border border-transparent hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]",
   danger:

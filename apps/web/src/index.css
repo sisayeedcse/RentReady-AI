@@ -1,37 +1,58 @@
 @import "tailwindcss";
 
 :root {
-  /* Warm tactile stone-mint light surfaces (reduces glare on bright mobile screens) */
-  --bg-canvas: #f3f5f2;
-  --bg-rail: #f8faf7;
+  /* Padma Teal & Marigold Copper on Warm Alabaster (glare-free clarity in bright sunlight) */
+  --bg-canvas: #f6f7f5;
+  --bg-rail: #fbfcfa;
   --bg-surface: #ffffff;
-  --bg-subtle: #edf1ec;
-  --bg-hover: #e8ede7;
+  --bg-subtle: #ebf1f0;
+  --bg-hover: #e1ecea;
 
-  /* Ink & typography colors (WCAG 2.2 AA >= 4.5:1) */
-  --ink-primary: #0f1a17;
-  --ink-secondary: #3f4f4a;
-  --ink-muted: #5d6e68;
+  /* Deep high-contrast ink (WCAG AAA/AA >= 7:1 body, >= 4.5:1 muted) */
+  --ink-primary: #0c1b1e;
+  --ink-secondary: #374f54;
+  --ink-muted: #5a7378;
 
-  /* Soft native hairline borders */
-  --border-subtle: #e9eee9;
-  --border-default: #dce3dd;
-  --border-strong: #c2cdc6;
+  /* Crisp native hairline borders */
+  --border-subtle: #e7eeec;
+  --border-default: #d6e2e0;
+  --border-strong: #b6cac6;
 
-  /* Heritage Emerald brand & semantic accents */
-  --brand-primary: #046c4e;
-  --brand-primary-hover: #03543f;
-  --brand-soft: #ecfdf5;
-  --brand-border: #a7f3d0;
+  /* Padma Teal primary + Marigold Copper warm accent */
+  --brand-primary: #0f766e;
+  --brand-primary-hover: #115e59;
+  --brand-soft: #f0fdfa;
+  --brand-border: #99f6e4;
+  --brand-accent: #d97706;
+  --brand-accent-soft: #fffbeb;
 
-  /* Native elevation shadows */
-  --shadow-card: 0 1px 2px rgba(15, 26, 23, 0.04), 0 4px 12px -4px rgba(15, 26, 23, 0.04);
-  --shadow-elevated: 0 18px 40px -12px rgba(15, 26, 23, 0.18), 0 4px 12px -4px rgba(15, 26, 23, 0.06);
-  --shadow-nav: 0 -8px 28px -8px rgba(15, 26, 23, 0.12);
+  /* Native tactile elevation shadows */
+  --shadow-card: 0 1px 2px rgba(12, 27, 30, 0.04), 0 6px 16px -6px rgba(12, 27, 30, 0.05);
+  --shadow-elevated: 0 20px 44px -14px rgba(12, 27, 30, 0.2), 0 4px 12px -4px rgba(12, 27, 30, 0.07);
+  --shadow-nav: 0 -8px 28px -8px rgba(12, 27, 30, 0.12);
 
   /* Frosted native chrome */
-  --glass-bg: rgba(255, 255, 255, 0.86);
-  --glass-nav-bg: rgba(255, 255, 255, 0.92);
+  --glass-bg: rgba(255, 255, 255, 0.88);
+  --glass-nav-bg: rgba(255, 255, 255, 0.94);
+}
+
+/* Role-Coded Portal Signatures */
+html[data-portal="tenant"] {
+  --bg-canvas: #f5f7fb;
+  --bg-rail: #fafbfe;
+  --bg-subtle: #e9eff8;
+  --bg-hover: #dfe8f5;
+  --brand-primary: #1d4ed8;
+  --brand-primary-hover: #1e40af;
+  --brand-soft: #eff6ff;
+  --brand-border: #bfdbfe;
+}
+
+html[data-portal="admin"] {
+  --brand-primary: #0d9488;
+  --brand-primary-hover: #0f766e;
+  --brand-soft: #f0fdfa;
+  --brand-border: #5eead4;
 }
 
 /* Senior-Friendly Large Text Accessibility Mode (+15% global rem scale) */
@@ -39,34 +60,47 @@ html[data-font-scale="large"] {
   font-size: 115%;
 }
 
-/* High-Contrast Obsidian-Pine Dark Mode (WCAG 2.2 AA >= 4.5:1) */
+/* High-Contrast Midnight Teal Dark Mode (WCAG 2.2 AA >= 4.5:1) */
 html[data-theme="dark"] {
   color-scheme: dark;
-  --bg-canvas: #09110e;
-  --bg-rail: #0d1714;
-  --bg-surface: #111d19;
-  --bg-subtle: #192924;
-  --bg-hover: #20342d;
+  --bg-canvas: #081114;
+  --bg-rail: #0c171b;
+  --bg-surface: #101e23;
+  --bg-subtle: #162930;
+  --bg-hover: #1d353e;
 
-  --ink-primary: #f1f6f4;
-  --ink-secondary: #c2d4cd;
-  --ink-muted: #90a89f;
+  --ink-primary: #f0f7f7;
+  --ink-secondary: #bad0d4;
+  --ink-muted: #84a1a7;
 
-  --border-subtle: #1b2d27;
-  --border-default: #263d35;
-  --border-strong: #37574c;
+  --border-subtle: #182b31;
+  --border-default: #233c44;
+  --border-strong: #32545f;
 
-  --brand-primary: #10b981;
-  --brand-primary-hover: #059669;
-  --brand-soft: rgba(16, 185, 129, 0.15);
-  --brand-border: rgba(52, 211, 153, 0.35);
+  --brand-primary: #14b8a6;
+  --brand-primary-hover: #0d9488;
+  --brand-soft: rgba(20, 184, 166, 0.16);
+  --brand-border: rgba(45, 212, 191, 0.36);
+  --brand-accent: #f59e0b;
+  --brand-accent-soft: rgba(245, 158, 11, 0.16);
 
-  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.32);
-  --shadow-elevated: 0 20px 44px -10px rgba(0, 0, 0, 0.65), 0 4px 14px -4px rgba(0, 0, 0, 0.4);
-  --shadow-nav: 0 -10px 30px -6px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 22px 46px -10px rgba(0, 0, 0, 0.68), 0 4px 14px -4px rgba(0, 0, 0, 0.42);
+  --shadow-nav: 0 -10px 30px -6px rgba(0, 0, 0, 0.58);
 
-  --glass-bg: rgba(17, 29, 25, 0.88);
-  --glass-nav-bg: rgba(17, 29, 25, 0.94);
+  --glass-bg: rgba(16, 30, 35, 0.9);
+  --glass-nav-bg: rgba(16, 30, 35, 0.95);
+}
+
+html[data-theme="dark"][data-portal="tenant"] {
+  --bg-canvas: #09101c;
+  --bg-rail: #0d1626;
+  --bg-surface: #111d30;
+  --bg-subtle: #182842;
+  --brand-primary: #3b82f6;
+  --brand-primary-hover: #2563eb;
+  --brand-soft: rgba(59, 130, 246, 0.16);
+  --brand-border: rgba(96, 165, 250, 0.36);
 }
 
 /* Consistent dark surfaces for existing light-utility classes */
@@ -86,35 +120,43 @@ html[data-theme="dark"] .bg-emerald-50\/80,
 html[data-theme="dark"] .bg-emerald-50\/70,
 html[data-theme="dark"] .bg-emerald-50\/60,
 html[data-theme="dark"] .bg-emerald-50\/50,
+html[data-theme="dark"] .bg-teal-50,
 html[data-theme="dark"] .bg-\[\#ecfdf5\],
-html[data-theme="dark"] .bg-\[\#ecfdf5\]\/70 {
-  background-color: rgba(16, 185, 129, 0.14) !important;
+html[data-theme="dark"] .bg-\[\#ecfdf5\]\/70,
+html[data-theme="dark"] .bg-\[\#f0fdfa\] {
+  background-color: rgba(20, 184, 166, 0.15) !important;
 }
 
 html[data-theme="dark"] .bg-amber-50,
 html[data-theme="dark"] .bg-amber-50\/90,
-html[data-theme="dark"] .bg-amber-50\/70 {
-  background-color: rgba(245, 158, 11, 0.14) !important;
+html[data-theme="dark"] .bg-amber-50\/70,
+html[data-theme="dark"] .bg-orange-50 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
 }
 
 html[data-theme="dark"] .bg-rose-50 {
-  background-color: rgba(244, 63, 94, 0.14) !important;
+  background-color: rgba(244, 63, 94, 0.15) !important;
 }
 
 html[data-theme="dark"] .bg-sky-50,
-html[data-theme="dark"] .bg-blue-50 {
-  background-color: rgba(56, 189, 248, 0.14) !important;
+html[data-theme="dark"] .bg-blue-50,
+html[data-theme="dark"] .bg-indigo-50 {
+  background-color: rgba(59, 130, 246, 0.15) !important;
 }
 
 html[data-theme="dark"] .text-emerald-950,
 html[data-theme="dark"] .text-emerald-900,
-html[data-theme="dark"] .text-emerald-800 {
-  color: #a7f3d0 !important;
+html[data-theme="dark"] .text-emerald-800,
+html[data-theme="dark"] .text-teal-950,
+html[data-theme="dark"] .text-teal-900,
+html[data-theme="dark"] .text-teal-800 {
+  color: #99f6e4 !important;
 }
 
 html[data-theme="dark"] .text-amber-950,
 html[data-theme="dark"] .text-amber-900,
-html[data-theme="dark"] .text-amber-800 {
+html[data-theme="dark"] .text-amber-800,
+html[data-theme="dark"] .text-orange-900 {
   color: #fde68a !important;
 }
 
@@ -126,14 +168,17 @@ html[data-theme="dark"] .text-rose-700 {
 
 html[data-theme="dark"] .text-sky-900,
 html[data-theme="dark"] .text-blue-900,
-html[data-theme="dark"] .text-blue-800 {
-  color: #bae6fd !important;
+html[data-theme="dark"] .text-blue-800,
+html[data-theme="dark"] .text-indigo-900 {
+  color: #bfdbfe !important;
 }
 
 html[data-theme="dark"] .border-emerald-200,
 html[data-theme="dark"] .border-emerald-200\/80,
-html[data-theme="dark"] .border-emerald-300 {
-  border-color: rgba(52, 211, 153, 0.35) !important;
+html[data-theme="dark"] .border-emerald-300,
+html[data-theme="dark"] .border-teal-200,
+html[data-theme="dark"] .border-teal-300 {
+  border-color: rgba(45, 212, 191, 0.35) !important;
 }
 
 html[data-theme="dark"] .border-amber-200,
@@ -145,6 +190,11 @@ html[data-theme="dark"] .border-rose-200 {
   border-color: rgba(251, 113, 133, 0.35) !important;
 }
 
+html[data-theme="dark"] .border-blue-200,
+html[data-theme="dark"] .border-indigo-200 {
+  border-color: rgba(96, 165, 250, 0.35) !important;
+}
+
 html[data-theme="dark"] input,
 html[data-theme="dark"] select,
 html[data-theme="dark"] textarea {
@@ -153,8 +203,26 @@ html[data-theme="dark"] textarea {
   border-color: var(--border-default);
 }
 
-html[data-theme="dark"] .text-\[\#046c4e\] {
-  color: #34d399;
+/* Harmonize legacy inline emerald references seamlessly to Padma Teal */
+.text-\[\#046c4e\] {
+  color: var(--brand-primary);
+}
+.bg-\[\#046c4e\] {
+  background-color: var(--brand-primary);
+}
+.border-\[\#046c4e\] {
+  border-color: var(--brand-primary);
+}
+.bg-\[\#ecfdf5\] {
+  background-color: var(--brand-soft);
+}
+.border-\[\#a7f3d0\] {
+  border-color: var(--brand-border);
+}
+
+html[data-theme="dark"] .text-\[\#046c4e\],
+html[data-theme="dark"] .text-\[\#0f766e\] {
+  color: #2dd4bf;
 }
 
 @layer base {
@@ -219,20 +287,38 @@ html[data-theme="dark"] .text-\[\#046c4e\] {
   box-shadow: var(--shadow-nav);
 }
 
-/* Bank-App Heritage Emerald Wallet Hero Card */
+/* Portal 1 (Landlord): Padma Teal + Marigold Copper Wallet Hero */
 .wallet-hero {
   background:
-    radial-gradient(circle at 88% 12%, rgba(52, 211, 153, 0.28) 0%, transparent 45%),
-    radial-gradient(circle at 8% 92%, rgba(15, 118, 110, 0.35) 0%, transparent 50%),
-    linear-gradient(135deg, #053e2e 0%, #046c4e 56%, #0d7a64 100%);
-  box-shadow: 0 16px 36px -14px rgba(4, 108, 78, 0.48), 0 4px 12px -4px rgba(4, 108, 78, 0.2);
+    radial-gradient(circle at 90% 12%, rgba(245, 158, 11, 0.28) 0%, transparent 42%),
+    radial-gradient(circle at 8% 92%, rgba(20, 184, 166, 0.34) 0%, transparent 50%),
+    linear-gradient(135deg, #093d3a 0%, #0f766e 56%, #0d6e66 100%);
+  box-shadow: 0 18px 38px -14px rgba(15, 118, 110, 0.5), 0 4px 12px -4px rgba(15, 118, 110, 0.22);
 }
 
-/* Subtle architectural grid for auth showcase panel */
+/* Portal 2 (Tenant): Calm Royal Cobalt-Teal Home Passbook Hero */
+.tenant-hero {
+  background:
+    radial-gradient(circle at 88% 14%, rgba(56, 189, 248, 0.3) 0%, transparent 44%),
+    radial-gradient(circle at 12% 88%, rgba(20, 184, 166, 0.28) 0%, transparent 48%),
+    linear-gradient(135deg, #172554 0%, #1d4ed8 54%, #0f766e 100%);
+  box-shadow: 0 18px 38px -14px rgba(29, 78, 216, 0.44), 0 4px 12px -4px rgba(15, 118, 110, 0.2);
+}
+
+/* Portal 3 (Admin): Deep Carbon Slate + Electric Teal Ops Hero */
+.admin-hero {
+  background:
+    radial-gradient(circle at 92% 16%, rgba(20, 184, 166, 0.26) 0%, transparent 44%),
+    radial-gradient(circle at 10% 90%, rgba(245, 158, 11, 0.18) 0%, transparent 45%),
+    linear-gradient(135deg, #090f1d 0%, #0f172a 55%, #112a32 100%);
+  box-shadow: 0 18px 40px -14px rgba(9, 15, 29, 0.65);
+}
+
+/* Subtle architectural grid for auth & hero panels */
 .bg-ledger-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
   background-size: 32px 32px;
 }
 

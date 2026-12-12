@@ -44,13 +44,20 @@ export function AuthScreen({
   locale,
   onToggleLocale,
   onOpenLegal,
-  onOpenExplore
+  onOpenExplore,
+  initialPortal = "landlord",
+  onSelectPortalIntent
 }: {
   locale: Locale;
   onToggleLocale: () => void;
   onOpenLegal: (doc: LegalDocType) => void;
   onOpenExplore?: () => void;
+  initialPortal?: "landlord" | "tenant" | "admin";
+  onSelectPortalIntent?: (portal: "landlord" | "tenant" | "admin") => void;
 }) {
+  const [role, setRole] = useState<"landlord" | "tenant">(
+    initialPortal === "tenant" ? "tenant" : "landlord"
+  );
   const [mode, setMode] = useState<"signin" | "signup" | "reset">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -133,13 +140,20 @@ export function AuthScreen({
 
       if (mode === "signup") {
         const isBlSignup = isBanglalinkPrefix(normalizedSignupPhone);
+        onSelectPortalIntent?.(role);
+        try {
+          window.sessionStorage.setItem("rentready_portal_intent", role);
+        } catch {
+          // Ignore storage restrictions
+        }
         const { data, error: err } = await supabase.auth.signUp({
           email: email.trim(),
           password,
           options: {
             data: {
               full_name: fullName.trim(),
-              phone_e164: normalizedSignupPhone
+              phone_e164: normalizedSignupPhone,
+              account_role: role
             },
             emailRedirectTo: window.location.origin
           }
@@ -184,6 +198,13 @@ export function AuthScreen({
         }
         setPassword("");
       } else {
+        const targetIntent = initialPortal === "admin" ? "admin" : role;
+        onSelectPortalIntent?.(targetIntent);
+        try {
+          window.sessionStorage.setItem("rentready_portal_intent", targetIntent);
+        } catch {
+          // Ignore storage restrictions
+        }
         const { error: err } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password
@@ -247,27 +268,33 @@ export function AuthScreen({
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] lg:grid lg:grid-cols-12">
       {/* LEFT ARCHITECTURAL BRAND SHOWCASE (Desktop lg+) */}
-      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#0c231c] bg-ledger-grid p-10 text-white lg:col-span-5 lg:flex xl:p-12">
+      <aside className="relative hidden flex-col justify-between overflow-hidden bg-[#082f2e] bg-gradient-to-br from-[#082f2e] via-[#0c4a46] to-[#0f766e] p-10 text-white lg:col-span-5 lg:flex xl:p-12">
+        <div className="bg-ledger-grid pointer-events-none absolute inset-0" aria-hidden="true" />
         <div className="relative z-10">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/20 ring-1 ring-emerald-400/35">
-              <Building2 className="h-5 w-5 text-emerald-300" aria-hidden="true" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-400/20 ring-1 ring-amber-300/40">
+              <Building2 className="h-5 w-5 text-amber-300" aria-hidden="true" />
             </div>
             <div>
               <p className="text-lg font-extrabold tracking-tight text-white">
                 {t(locale, "brand")}
               </p>
-              <p className="text-xs font-medium text-emerald-200/80">{t(locale, "badge")}</p>
+              <p className="text-xs font-medium text-teal-100/85">{t(locale, "badge")}</p>
             </div>
           </div>
 
           <div className="mt-12 max-w-md">
-            <h2 className="text-2xl leading-snug font-bold tracking-tight text-white xl:text-[28px]">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/15 px-3 py-1 text-[11px] font-bold text-amber-200 ring-1 ring-amber-300/30">
               {locale === "bn"
-                ? "আপনার বাড়ির ভাড়া, বকেয়া ও খরচের নির্ভরযোগ্য ডিজিটাল খাতা।"
-                : "Clear, auditable rental operations built for landlords in Bangladesh."}
+                ? "বাড়িওয়ালা • ভাড়াটিয়া • জিরো-ব্রোকার মার্কেটপ্লেস"
+                : "Landlord • Tenant Portal • 0% Broker Marketplace"}
+            </span>
+            <h2 className="mt-3 text-2xl leading-snug font-bold tracking-tight text-white xl:text-[28px]">
+              {locale === "bn"
+                ? "বাংলাদেশের সবচেয়ে সহজ, স্মার্ট ও নিরাপদ বাড়িভাড়া প্ল্যাটফর্ম।"
+                : "Bangladesh's clearest 3-portal rental & verified marketplace platform."}
             </h2>
-            <p className="mt-3 text-sm leading-relaxed text-emerald-100/75">
+            <p className="mt-3 text-sm leading-relaxed text-teal-50/80">
               {t(locale, "tagline")}
             </p>
           </div>
@@ -276,14 +303,14 @@ export function AuthScreen({
             {pillars.map((item) => (
               <div
                 key={item.title}
-                className="flex items-start gap-3.5 rounded-xl border border-white/10 bg-white/[0.04] p-4"
+                className="flex items-start gap-3.5 rounded-xl border border-white/12 bg-white/[0.06] p-4 backdrop-blur-xs"
               >
-                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 ring-1 ring-emerald-400/20">
+                <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-400/15 ring-1 ring-amber-300/25">
                   {item.icon}
                 </div>
                 <div>
                   <p className="text-sm font-bold text-white">{item.title}</p>
-                  <p className="mt-0.5 text-xs leading-relaxed text-emerald-100/75">
+                  <p className="mt-0.5 text-xs leading-relaxed text-teal-50/80">
                     {item.desc}
                   </p>
                 </div>
@@ -292,10 +319,10 @@ export function AuthScreen({
           </div>
         </div>
 
-        <div className="relative z-10 mt-8 border-t border-white/10 pt-5 text-xs text-emerald-100/70">
+        <div className="relative z-10 mt-8 border-t border-white/12 pt-5 text-xs text-teal-100/75">
           {locale === "bn"
-            ? "কোনো অডিও ফাইল সংরক্ষণ করা হয় না • প্রতিটি বাড়িওয়ালার তথ্য সম্পূর্ণ পৃথক (RLS সুরক্ষিত)"
-            : "Raw voice audio is never stored • Strictly isolated landlord records with Row-Level Security"}
+            ? "কোনো অডিও বা কাঁচা NID সংরক্ষণ করা হয় না • প্রতিটি অ্যাকাউন্ট ১০০% RLS সুরক্ষিত"
+            : "Zero raw audio or raw NID stored • 100% PostgreSQL Row-Level Security isolation"}
         </div>
       </aside>
 
@@ -345,7 +372,7 @@ export function AuthScreen({
               <button
                 type="button"
                 onClick={onOpenExplore}
-                className="mb-5 flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-gradient-to-r from-[#064e3b] to-[#046c4e] p-3.5 text-left text-white shadow-sm transition-transform active:scale-[0.98]"
+                className="mb-5 flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl border border-teal-200/60 bg-gradient-to-r from-[#0b4f4a] via-[#0f766e] to-[#d97706] p-3.5 text-left text-white shadow-sm transition-transform active:scale-[0.98]"
               >
                 <div className="min-w-0">
                   <p className="text-xs font-extrabold">
@@ -353,7 +380,7 @@ export function AuthScreen({
                       ? "ফ্ল্যাট বা ছাত্রাবাস খুঁজছেন? লগইন লাগবে না!"
                       : "Looking for a Flat or Student Dorm? No Login!"}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-emerald-100">
+                  <p className="mt-0.5 text-[11px] text-teal-50/90">
                     {locale === "bn"
                       ? "০% দালাল কমিশন · এনআইডি যাচাইকৃত মার্কেটপ্লেস দেখুন"
                       : "0% Broker Fee · Browse NID-Verified Marketplace"}
@@ -364,6 +391,67 @@ export function AuthScreen({
                 </span>
               </button>
             )}
+
+            {/* Role-First Portal Selector (Landlord vs Tenant — inspired by instant clarity) */}
+            {initialPortal === "admin" ? (
+              <div className="mb-4 flex items-center justify-between rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-white">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="h-4.5 w-4.5 text-teal-400" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs font-extrabold">
+                      {locale === "bn" ? "প্ল্যাটফর্ম অ্যাডমিন কনসোল" : "Platform Admin Console"}
+                    </p>
+                    <p className="text-[11px] text-slate-300">
+                      {locale === "bn"
+                        ? "শুধুমাত্র অনুমোদিত অপারেশনস অ্যাডমিন লগইন"
+                        : "Authorized platform operations sign-in only"}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div
+                role="radiogroup"
+                aria-label={locale === "bn" ? "আপনার পোর্টাল বেছে নিন" : "Choose your portal"}
+                className="mb-4 grid grid-cols-2 gap-2 rounded-2xl border border-[var(--border-default)] bg-[var(--bg-subtle)] p-1.5"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={role === "landlord"}
+                  onClick={() => {
+                    setRole("landlord");
+                    onSelectPortalIntent?.("landlord");
+                  }}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition-all ${
+                    role === "landlord"
+                      ? "bg-[#0f766e] text-white shadow-sm"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]"
+                  }`}
+                >
+                  <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "bn" ? "বাড়িওয়ালা" : "Landlord"}</span>
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={role === "tenant"}
+                  onClick={() => {
+                    setRole("tenant");
+                    onSelectPortalIntent?.("tenant");
+                  }}
+                  className={`flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold transition-all ${
+                    role === "tenant"
+                      ? "bg-[#1d4ed8] text-white shadow-sm"
+                      : "text-[var(--ink-secondary)] hover:bg-[var(--bg-surface)]"
+                  }`}
+                >
+                  <User className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{locale === "bn" ? "ভাড়াটিয়া / ইউজার" : "Tenant / User"}</span>
+                </button>
+              </div>
+            )}
+
             {/* Compact Mobile Value Context */}
             <div className="mb-5">
               <h1 className="text-2xl font-extrabold tracking-tight text-[var(--ink-primary)]">
@@ -372,21 +460,41 @@ export function AuthScreen({
                     ? "পাসওয়ার্ড রিসেট করুন"
                     : "Reset your password"
                   : mode === "signup"
-                    ? locale === "bn"
-                      ? "নতুন বাড়িওয়ালা অ্যাকাউন্ট"
-                      : "Create your account"
-                    : locale === "bn"
-                      ? "আপনার খাতায় লগইন করুন"
-                      : "Sign in to RentReady"}
+                    ? role === "tenant"
+                      ? locale === "bn"
+                        ? "নতুন ভাড়াটিয়া অ্যাকাউন্ট"
+                        : "Create Tenant / Renter Account"
+                      : locale === "bn"
+                        ? "নতুন বাড়িওয়ালা অ্যাকাউন্ট"
+                        : "Create Landlord Account"
+                    : initialPortal === "admin"
+                      ? locale === "bn"
+                        ? "অ্যাডমিন সাইন ইন"
+                        : "Admin Sign In"
+                      : role === "tenant"
+                        ? locale === "bn"
+                          ? "ভাড়াটিয়া পোর্টালে লগইন"
+                          : "Sign in to Tenant Portal"
+                        : locale === "bn"
+                          ? "বাড়িওয়ালা পোর্টালে লগইন"
+                          : "Sign in to Landlord Portal"}
               </h1>
               <p className="mt-1.5 text-sm leading-relaxed text-[var(--ink-muted)]">
                 {mode === "reset"
                   ? locale === "bn"
                     ? "আপনার নিবন্ধিত ইমেইল লিখুন, আমরা রিসেট লিংক পাঠিয়ে দেব।"
                     : "Enter your account email and we will send a password reset link."
-                  : locale === "bn"
-                    ? "বাংলায় কথা বলে বা লিখে ভাড়া, বকেয়া ও রসিদ পরিচালনা করুন।"
-                    : "Manage rent ledgers, partial dues, expenses, and SMS receipts."}
+                  : initialPortal === "admin"
+                    ? locale === "bn"
+                      ? "প্ল্যাটফর্ম টেলিমেট্রি, AppLink কোটা, প্রো রিনিউয়াল কিউ ও লিস্টিং মডারেশন কনসোল।"
+                      : "Platform telemetry, AppLink quota monitor, approval queues, and listing moderation."
+                    : role === "tenant"
+                      ? locale === "bn"
+                        ? "নিজের বাসার ভাড়া, বিকাশ/নগদ পেমেন্ট প্রুফ, QR রসিদ ও মেরামত আবেদন দেখুন।"
+                        : "View your flat dues, copy landlord bKash/Nagad, submit TrxID & download QR receipts."
+                      : locale === "bn"
+                        ? "বাংলায় কথা বলে বা লিখে ভাড়া, বকেয়া, ভাড়াটিয়া ও AppLink SMS রসিদ পরিচালনা করুন।"
+                        : "Manage properties, voice rent entries, tenant claims, and Banglalink AppLink SMS receipts."}
               </p>
             </div>
 
@@ -401,7 +509,7 @@ export function AuthScreen({
               />
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
-                {mode !== "reset" ? (
+                {mode !== "reset" && initialPortal !== "admin" ? (
                   <SegmentedTabs
                     ariaLabel={locale === "bn" ? "লগইন বা নতুন অ্যাকাউন্ট" : "Authentication mode"}
                     fullWidth
@@ -412,7 +520,7 @@ export function AuthScreen({
                       { id: "signup", label: t(locale, "signUp") }
                     ]}
                   />
-                ) : (
+                ) : mode === "reset" ? (
                   <div className="flex items-center justify-between rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3.5 py-2.5">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-primary)]">
                       <KeyRound className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
@@ -427,7 +535,7 @@ export function AuthScreen({
                       {locale === "bn" ? "লগইনে ফিরুন" : "Back to Sign In"}
                     </button>
                   </div>
-                )}
+                ) : null}
 
                 {mode === "signup" && (
                   <>
@@ -645,7 +753,13 @@ export function AuthScreen({
                   size="lg"
                   loading={loading}
                   disabled={cooldownSec > 0}
-                  className="w-full"
+                  className={`w-full ${
+                    initialPortal === "admin"
+                      ? "!border-slate-900 !bg-slate-900 hover:!bg-slate-800"
+                      : role === "tenant"
+                        ? "!border-[#1d4ed8] !bg-[#1d4ed8] hover:!bg-[#1e40af]"
+                        : ""
+                  }`}
                 >
                   {cooldownSec > 0
                     ? locale === "bn"

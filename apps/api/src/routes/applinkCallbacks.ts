@@ -253,8 +253,23 @@ export function createPublicAndCallbackRoutes(): Hono<{
       return c.json({ error: "Lease request service unavailable" }, 503);
     }
 
+    const authHeader = c.req.header("authorization");
+    const validBearer =
+      authHeader && authHeader.startsWith("Bearer ") && authHeader.length <= 4096
+        ? authHeader
+        : null;
+
     const supabase = createClient(c.env.SUPABASE_URL, c.env.SUPABASE_ANON_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
+      auth: { persistSession: false, autoRefreshToken: false },
+      ...(validBearer
+        ? {
+            global: {
+              headers: {
+                Authorization: validBearer
+              }
+            }
+          }
+        : {})
     });
 
     const { data, error } = await supabase.rpc("submit_public_lease_request", {

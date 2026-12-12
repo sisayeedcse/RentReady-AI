@@ -101,11 +101,18 @@ const ExploreFlatsView = lazy(() =>
     default: m.ExploreFlatsView
   }))
 );
-const AdminPanelView = lazy(() =>
-  import("./features/admin/AdminPanelView").then((m) => ({
-    default: m.AdminPanelView
+const TenantPortalShell = lazy(() =>
+  import("./portals/tenant/TenantPortalShell").then((m) => ({
+    default: m.TenantPortalShell
   }))
 );
+const AdminPortalShell = lazy(() =>
+  import("./portals/admin/AdminPortalShell").then((m) => ({
+    default: m.AdminPortalShell
+  }))
+);
+
+export type PortalId = "landlord" | "tenant" | "admin";
 
 export type TabId =
   | "dashboard"
@@ -114,11 +121,20 @@ export type TabId =
   | "tenants"
   | "finance"
   | "maintenance"
-  | "logs"
-  | "admin";
+  | "logs";
 
 export interface NavigateOptions {
   financeSubTab?: FinanceSubTab;
+}
+
+function getInitialPortalFromPath(): PortalId | null {
+  const path = window.location.pathname.toLowerCase();
+  if (path === "/admin" || path.startsWith("/admin/")) return "admin";
+  if (path === "/tenant" || path.startsWith("/tenant/") || path === "/user" || path.startsWith("/user/")) {
+    return "tenant";
+  }
+  if (path === "/landlord" || path.startsWith("/landlord/")) return "landlord";
+  return null;
 }
 
 function getInitialLegalDoc(): LegalDocType | null {
@@ -211,7 +227,10 @@ export function App() {
   const [legalDoc, setLegalDoc] = useState<LegalDocType | null>(getInitialLegalDoc);
   const [verifyCode, setVerifyCode] = useState<string | null>(getInitialVerifyReceiptCode);
   const [exploreMode, setExploreMode] = useState<boolean>(getInitialExploreMode);
+  const [activePortal, setActivePortal] = useState<PortalId>(() => getInitialPortalFromPath() ?? "landlord");
+  const [explicitPortalChosen, setExplicitPortalChosen] = useState<boolean>(() => getInitialPortalFromPath() !== null);
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
+  const [adminChecking, setAdminChecking] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [subscriptionOpen, setSubscriptionOpen] = useState(false);
   const [nidModalOpen, setNidModalOpen] = useState(false);
@@ -221,6 +240,9 @@ export function App() {
   const [nidVerifiedAt, setNidVerifiedAt] = useState<string | null>(null);
   const [profileName, setProfileName] = useState<string | null>(null);
   const [profilePhone, setProfilePhone] = useState<string>("");
+  const [payoutBkash, setPayoutBkash] = useState<string | null>(null);
+  const [payoutNagad, setPayoutNagad] = useState<string | null>(null);
+  const [payoutBank, setPayoutBank] = useState<string | null>(null);
   const [phoneVerifiedAt, setPhoneVerifiedAt] = useState<string | null>(null);
   const [otpModalState, setOtpModalState] = useState<{
     open: boolean;
@@ -263,6 +285,43 @@ export function App() {
       // Ignore storage restrictions
     }
   }, [largeText]);
+
+  // Role-coded portal visual theme attribute (public | landlord | tenant | admin)
+  useEffect(() => {
+    const portalAttr = exploreMode || !session ? "public" : activePortal;
+    document.documentElement.dataset.portal = portalAttr;
+  }, [activePortal, exploreMode, session]);
+
+  // Browser back/forward synchronization across /explore, /landlord, /tenant, /admin
+  useEffect(() => {
+    const onPopState = () => {
+      setExploreMode(getInitialExploreMode());
+      setVerifyCode(getInitialVerifyReceiptCode());
+      const p = getInitialPortalFromPath();
+      if (p) {
+        setActivePortal(p);
+        setExplicitPortalChosen(true);
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  const switchPortal = useCallback((next: PortalId) => {
+    setExploreMode(false);
+    setActivePortal(next);
+    setExplicitPortalChosen(true);
+    setMobileMenuOpen(false);
+    const targetPath = next === "admin" ? "/admin" : next === "tenant" ? "/tenant" : "/landlord";
+    try {
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({}, "", targetPath);
+      }
+    } catch {
+      // Ignore history restrictions
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === "dark" ? "light" : "dark"));
@@ -349,17 +408,23 @@ export function App() {
     if (!token) {
       setProfileName(null);
       setProfilePhone("");
+      setPayoutBkash(null);
+      setPayoutNagad(null);
+      setPayoutBank(null);
       setPhoneVerifiedAt(null);
       setSubscription(null);
       setIsPlatformAdmin(false);
+      setAdminChecking(false);
       return;
     }
     let cancelled = false;
+    setAdminChecking(true);
     apiFetch<{ data: ProfileData }>("/api/profile", token)
       .then((res) => {
         if (cancelled) return;
         const metaPhone = (session?.user.user_metadata?.phone_e164 as string | undefined) ?? "";
         const metaName = (session?.user.user_metadata?.full_name as string | undefined) ?? "";
+        const metaRole = session?.user.user_metadata?.account_role as "landlord" | "tenant" | undefined;
         const resolvedName = res.data?.full_name || metaName;
         const resolvedPhone = res.data?.phone_e164 || metaPhone;
 
@@ -367,6 +432,9 @@ export function App() {
           setProfileName(resolvedName);
         }
         setProfilePhone(resolvedPhone);
+        setPayoutBkash(res.data?.payout_bkash ?? null);
+        setPayoutNagad(res.data?.payout_nagad ?? null);
+        setPayoutBank(res.data?.payout_bank_details ?? null);
         setPhoneVerifiedAt(res.data?.phone_verified_at ?? null);
         setSubscription(res.data?.subscription ?? null);
         setNidStatus(res.data?.nid_status ?? "unverified");
@@ -375,6 +443,21 @@ export function App() {
         setClosureRequestedAt(res.data?.closure_requested_at ?? null);
         if (res.data?.preferred_lang === "bn" || res.data?.preferred_lang === "en") {
           setLocale(res.data.preferred_lang);
+        }
+
+        let savedIntent: string | null = null;
+        try {
+          savedIntent = window.sessionStorage.getItem("rentready_portal_intent");
+          if (savedIntent) window.sessionStorage.removeItem("rentready_portal_intent");
+        } catch {
+          // Ignore storage restrictions
+        }
+        const resolvedRole = res.data?.account_role ?? metaRole ?? "landlord";
+        if (savedIntent === "admin" || savedIntent === "tenant" || savedIntent === "landlord") {
+          setActivePortal(savedIntent);
+          setExplicitPortalChosen(true);
+        } else if (!explicitPortalChosen) {
+          setActivePortal(resolvedRole === "tenant" ? "tenant" : "landlord");
         }
 
         // Persist signup mobile number into public.profiles automatically if missing
@@ -403,10 +486,16 @@ export function App() {
       });
     apiFetch<{ is_admin: boolean }>("/api/admin/me", token)
       .then((res) => {
-        if (!cancelled) setIsPlatformAdmin(Boolean(res.is_admin));
+        if (!cancelled) {
+          setIsPlatformAdmin(Boolean(res.is_admin));
+          setAdminChecking(false);
+        }
       })
       .catch(() => {
-        if (!cancelled) setIsPlatformAdmin(false);
+        if (!cancelled) {
+          setIsPlatformAdmin(false);
+          setAdminChecking(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -579,6 +668,11 @@ export function App() {
       <>
         <AuthScreen
           locale={locale}
+          initialPortal={activePortal}
+          onSelectPortalIntent={(intent) => {
+            setActivePortal(intent);
+            setExplicitPortalChosen(true);
+          }}
           onToggleLocale={toggleLocale}
           onOpenLegal={setLegalDoc}
           onOpenExplore={() => {
@@ -610,6 +704,64 @@ export function App() {
   const userEmail = session.user.email ?? "";
   const userInitials = getInitials(cleanUserName, userEmail);
   const monthLabel = getCurrentDhakaMonthLabel(locale);
+  const token = session.access_token;
+
+  // PORTAL 2: ISOLATED TENANT / RENTER PORTAL (/tenant)
+  if (activePortal === "tenant") {
+    return (
+      <>
+        <Toast message={toastMsg} onClose={() => setToastMsg(null)} />
+        <Suspense fallback={<ViewSkeleton />}>
+          <TenantPortalShell
+            accessToken={token}
+            userName={cleanUserName}
+            userEmail={userEmail}
+            locale={locale}
+            theme={theme}
+            largeText={largeText}
+            onToggleLocale={toggleLocale}
+            onToggleTheme={toggleTheme}
+            onToggleLargeText={toggleLargeText}
+            onSwitchToLandlord={() => switchPortal("landlord")}
+            onOpenVerifyReceipt={(code) => {
+              setVerifyCode(code);
+              try {
+                window.history.pushState({}, "", `/verify/${code}`);
+              } catch {
+                // Ignore history errors
+              }
+            }}
+            onSignOut={() => void handleSignOut()}
+            onToast={showToast}
+          />
+        </Suspense>
+      </>
+    );
+  }
+
+  // PORTAL 3: ISOLATED PLATFORM ADMIN COMMAND CENTER (/admin)
+  if (activePortal === "admin") {
+    return (
+      <>
+        <Toast message={toastMsg} onClose={() => setToastMsg(null)} />
+        <Suspense fallback={<ViewSkeleton />}>
+          <AdminPortalShell
+            accessToken={token}
+            isPlatformAdmin={isPlatformAdmin}
+            adminChecking={adminChecking}
+            userEmail={userEmail}
+            locale={locale}
+            theme={theme}
+            onToggleLocale={toggleLocale}
+            onToggleTheme={toggleTheme}
+            onOpenLandlordPortal={() => switchPortal("landlord")}
+            onSignOut={() => void handleSignOut()}
+            onToast={showToast}
+          />
+        </Suspense>
+      </>
+    );
+  }
 
   const navGroups: Array<{
     label: string;
@@ -669,7 +821,6 @@ export function App() {
 
   const allNavItems = navGroups.flatMap((g) => g.items);
   const activeNav = allNavItems.find((item) => item.id === tab);
-  const token = session.access_token;
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)] md:flex">
@@ -898,18 +1049,25 @@ export function App() {
 
           {/* Right Utilities */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              className="hidden lg:inline-flex"
+              onClick={() => switchPortal("tenant")}
+              title={locale === "bn" ? "ভাড়াটিয়া পোর্টাল দেখুন (/tenant)" : "Open Tenant Portal (/tenant)"}
+            >
+              <Users className="h-3.5 w-3.5 text-[#1d4ed8]" aria-hidden="true" />
+              <span>{locale === "bn" ? "ভাড়াটিয়া পোর্টাল" : "Tenant Portal"}</span>
+            </Button>
             {isPlatformAdmin && (
               <Button
-                variant={tab === "admin" && !simpleMode ? "primary" : "secondary"}
+                variant="secondary"
                 size="sm"
-                className="hidden md:inline-flex"
-                onClick={() => {
-                  toggleSimpleMode(false);
-                  selectTab("admin");
-                }}
+                className="hidden border-slate-700! bg-slate-900! text-teal-300! hover:bg-slate-800! md:inline-flex"
+                onClick={() => switchPortal("admin")}
               >
-                <ShieldCheck className="h-3.5 w-3.5 text-[#046c4e]" aria-hidden="true" />
-                <span>Admin Ops</span>
+                <ShieldCheck className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+                <span>Admin Console</span>
               </Button>
             )}
             <Button
@@ -1118,9 +1276,6 @@ export function App() {
                     />
                   )}
                   {tab === "logs" && <LogsView accessToken={token} locale={locale} />}
-                  {tab === "admin" && isPlatformAdmin && (
-                    <AdminPanelView accessToken={token} locale={locale} onToast={showToast} />
-                  )}
                 </>
               )}
             </Suspense>
@@ -1162,8 +1317,8 @@ export function App() {
               }}
               aria-label={t(locale, "navVoice")}
               aria-current={!simpleMode && tab === "voice" ? "page" : undefined}
-              className={`relative -mt-6 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#059669] to-[#046c4e] text-white shadow-[0_8px_20px_-4px_rgba(4,108,78,0.58)] ring-4 ring-[var(--bg-surface)] transition-all duration-150 active:scale-95 ${
-                !simpleMode && tab === "voice" ? "scale-105 ring-emerald-200" : "hover:brightness-105"
+              className={`relative -mt-6 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-gradient-to-br from-[#0f766e] via-[#0d9488] to-[#d97706] text-white shadow-[0_8px_22px_-4px_rgba(15,118,110,0.58)] ring-4 ring-[var(--bg-surface)] transition-all duration-150 active:scale-95 ${
+                !simpleMode && tab === "voice" ? "scale-105 ring-amber-200" : "hover:brightness-105"
               }`}
             >
               <Mic className="h-6 w-6" aria-hidden="true" />
@@ -1187,8 +1342,7 @@ export function App() {
               mobileMenuOpen ||
               tab === "tenants" ||
               tab === "maintenance" ||
-              tab === "logs" ||
-              tab === "admin"
+              tab === "logs"
             }
             icon={<Menu className="h-5 w-5" aria-hidden="true" />}
             label={locale === "bn" ? "আরও" : "More"}
@@ -1285,22 +1439,22 @@ export function App() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => switchPortal("tenant")}
+                className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-xs font-bold text-blue-900 transition-all active:scale-[0.97]"
+              >
+                <Users className="h-4 w-4 text-blue-700" aria-hidden="true" />
+                <span className="truncate">{locale === "bn" ? "ভাড়াটিয়া পোর্টাল" : "Tenant Portal"}</span>
+              </button>
               {isPlatformAdmin && (
                 <button
                   type="button"
-                  aria-current={tab === "admin" ? "page" : undefined}
-                  onClick={() => {
-                    toggleSimpleMode(false);
-                    selectTab("admin");
-                  }}
-                  className={`flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border px-3.5 py-2.5 text-xs font-bold transition-all active:scale-[0.97] ${
-                    tab === "admin"
-                      ? "border-[#a7f3d0] bg-[#ecfdf5] text-[#046c4e]"
-                      : "border-[var(--border-default)] bg-[var(--bg-rail)] text-[var(--ink-secondary)] hover:bg-[var(--bg-hover)]"
-                  }`}
+                  onClick={() => switchPortal("admin")}
+                  className="flex min-h-12 cursor-pointer items-center gap-2.5 rounded-2xl border border-slate-700 bg-slate-900 px-3.5 py-2.5 text-xs font-bold text-teal-300 transition-all active:scale-[0.97]"
                 >
-                  <ShieldCheck className="h-4 w-4 text-[#046c4e]" aria-hidden="true" />
-                  <span className="truncate">Admin Ops</span>
+                  <ShieldCheck className="h-4 w-4 text-teal-400" aria-hidden="true" />
+                  <span className="truncate">Admin Console</span>
                 </button>
               )}
             </div>
@@ -1522,6 +1676,9 @@ export function App() {
             email={userEmail}
             initialName={cleanUserName}
             initialPhone={profilePhone}
+            initialPayoutBkash={payoutBkash}
+            initialPayoutNagad={payoutNagad}
+            initialPayoutBank={payoutBank}
             phoneVerifiedAt={phoneVerifiedAt}
             nidStatus={nidStatus}
             nidLast4={nidLast4}
@@ -1550,6 +1707,9 @@ export function App() {
             onSaved={(updated) => {
               setProfileName(updated.full_name);
               setProfilePhone(updated.phone_e164 ?? "");
+              if (updated.payout_bkash !== undefined) setPayoutBkash(updated.payout_bkash);
+              if (updated.payout_nagad !== undefined) setPayoutNagad(updated.payout_nagad);
+              if (updated.payout_bank_details !== undefined) setPayoutBank(updated.payout_bank_details);
               if (updated.phone_verified_at !== undefined) {
                 setPhoneVerifiedAt(updated.phone_verified_at);
               }

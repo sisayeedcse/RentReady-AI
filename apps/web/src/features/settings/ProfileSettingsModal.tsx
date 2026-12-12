@@ -30,6 +30,10 @@ export interface ProfileData {
   full_name: string;
   phone_e164: string | null;
   preferred_lang?: Locale;
+  account_role?: "landlord" | "tenant";
+  payout_bkash?: string | null;
+  payout_nagad?: string | null;
+  payout_bank_details?: string | null;
   phone_verified_at?: string | null;
   plan_tier?: "free" | "pro" | "multi_building";
   subscription_started_at?: string | null;
@@ -48,6 +52,9 @@ export function ProfileSettingsModal({
   email,
   initialName,
   initialPhone,
+  initialPayoutBkash,
+  initialPayoutNagad,
+  initialPayoutBank,
   phoneVerifiedAt,
   nidStatus,
   nidLast4,
@@ -66,6 +73,9 @@ export function ProfileSettingsModal({
   email: string;
   initialName: string;
   initialPhone: string;
+  initialPayoutBkash?: string | null;
+  initialPayoutNagad?: string | null;
+  initialPayoutBank?: string | null;
   phoneVerifiedAt?: string | null;
   nidStatus?: "unverified" | "verified_hashed" | "verified_ec";
   nidLast4?: string | null;
@@ -80,6 +90,9 @@ export function ProfileSettingsModal({
 }) {
   const [fullName, setFullName] = useState(initialName);
   const [phone, setPhone] = useState(initialPhone);
+  const [payoutBkash, setPayoutBkash] = useState(initialPayoutBkash ?? "");
+  const [payoutNagad, setPayoutNagad] = useState(initialPayoutNagad ?? "");
+  const [payoutBank, setPayoutBank] = useState(initialPayoutBank ?? "");
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [showClosureBox, setShowClosureBox] = useState(false);
@@ -92,11 +105,14 @@ export function ProfileSettingsModal({
     if (!open) return;
     setFullName(initialName);
     setPhone(initialPhone);
+    setPayoutBkash(initialPayoutBkash ?? "");
+    setPayoutNagad(initialPayoutNagad ?? "");
+    setPayoutBank(initialPayoutBank ?? "");
     setShowClosureBox(false);
     setClosurePhrase("");
     setClosureReason("");
     setError(null);
-  }, [open, initialName, initialPhone]);
+  }, [open, initialName, initialPhone, initialPayoutBkash, initialPayoutNagad, initialPayoutBank]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -118,7 +134,10 @@ export function ProfileSettingsModal({
         body: JSON.stringify({
           full_name: cleanedName,
           phone: phone.trim(),
-          preferred_lang: locale
+          preferred_lang: locale,
+          payout_bkash: payoutBkash.trim(),
+          payout_nagad: payoutNagad.trim(),
+          payout_bank_details: payoutBank.trim()
         })
       });
 
@@ -254,6 +273,68 @@ export function ProfileSettingsModal({
             leftIcon={<Mail className="h-4 w-4" />}
           />
         </Field>
+
+        {/* Rent Payout Numbers (Shown inside Linked Tenants' Portals for 1-tap Copy) */}
+        <div className="space-y-3 rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5">
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+              <CreditCard className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+              {locale === "bn"
+                ? "ভাড়া গ্রহণের বিকাশ / নগদ / ব্যাংক তথ্য"
+                : "Rent Collection Accounts (Visible to Your Tenants)"}
+            </p>
+            <p className="mt-0.5 text-[11px] text-amber-900/80">
+              {locale === "bn"
+                ? "আপনার লিংকড ভাড়াটিয়ারা তাদের পোর্টালে এই নম্বর দেখে সহজে ভাড়া পাঠাতে পারবেন।"
+                : "Your linked tenants see these numbers in their portal so they can pay you directly and submit TrxID."}
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <Field
+              id="profile-payout-bkash"
+              label={locale === "bn" ? "বিকাশ নম্বর" : "bKash Number"}
+            >
+              <Input
+                id="profile-payout-bkash"
+                type="tel"
+                maxLength={30}
+                value={payoutBkash}
+                onChange={(e) => setPayoutBkash(e.target.value)}
+                placeholder="01XXXXXXXXX (Personal)"
+              />
+            </Field>
+            <Field
+              id="profile-payout-nagad"
+              label={locale === "bn" ? "নগদ নম্বর" : "Nagad Number"}
+            >
+              <Input
+                id="profile-payout-nagad"
+                type="tel"
+                maxLength={30}
+                value={payoutNagad}
+                onChange={(e) => setPayoutNagad(e.target.value)}
+                placeholder="01XXXXXXXXX"
+              />
+            </Field>
+          </div>
+          <Field
+            id="profile-payout-bank"
+            label={locale === "bn" ? "ব্যাংক অ্যাকাউন্ট (ঐচ্ছিক)" : "Bank Details (Optional)"}
+          >
+            <Input
+              id="profile-payout-bank"
+              type="text"
+              maxLength={300}
+              value={payoutBank}
+              onChange={(e) => setPayoutBank(e.target.value)}
+              placeholder={
+                locale === "bn"
+                  ? "যেমন: Dutch-Bangla Bank, A/C 1234567890, Dhanmondi"
+                  : "e.g. DBBL, A/C 1234567890, Dhanmondi Branch"
+              }
+            />
+          </Field>
+        </div>
 
         {/* Banglalink AppLink Live OTP Activation Card */}
         <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">

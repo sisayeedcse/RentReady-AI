@@ -27,6 +27,14 @@ const marketplaceSql = readFileSync(
   resolve(MIGRATIONS_DIR, "20261205000011_marketplace_discovery_and_boosts.sql"),
   "utf8"
 );
+const threePortalSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261212000012_three_portal_architecture.sql"),
+  "utf8"
+);
+const userNotifSql = readFileSync(
+  resolve(MIGRATIONS_DIR, "20261212000013_user_notifications.sql"),
+  "utf8"
+);
 
 describe("SQL Migration Safety & Financial Invariants", () => {
   it("never uses floating point types (FLOAT, REAL, DOUBLE PRECISION) anywhere in schema", () => {
@@ -140,5 +148,20 @@ describe("SQL Migration Safety & Financial Invariants", () => {
     expect(marketplaceSql).toContain("list_boost_requests_admin");
     expect(marketplaceSql).toContain("review_boost_request_admin");
     expect(marketplaceSql).toContain("NOTIFY pgrst, 'reload schema';");
+  });
+
+  it("enforces zero-float, 100% RLS, and immutable ledger approval in Migration 012 and Migration 013", () => {
+    expect(threePortalSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(threePortalSql).toContain("ALTER TABLE public.tenant_payment_claims ENABLE ROW LEVEL SECURITY;");
+    expect(threePortalSql).toContain("ALTER TABLE public.building_notices ENABLE ROW LEVEL SECURITY;");
+    expect(threePortalSql).toContain("public.record_payment_atomic(");
+    expect(threePortalSql).toContain("NOTIFY pgrst, 'reload schema';");
+
+    expect(userNotifSql).not.toMatch(/\b(FLOAT|REAL|DOUBLE\s+PRECISION|NUMERIC)\b/i);
+    expect(userNotifSql).toContain("ALTER TABLE public.user_notifications ENABLE ROW LEVEL SECURITY;");
+    expect(userNotifSql).toContain("trg_notify_tenant_on_payment");
+    expect(userNotifSql).toContain("ensure_welcome_notification");
+    expect(userNotifSql).toContain("mark_user_notification_read");
+    expect(userNotifSql).toContain("NOTIFY pgrst, 'reload schema';");
   });
 });
